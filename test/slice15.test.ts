@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { handleHttp, type HttpRequest, type HttpResponse } from "../src/http/handle.ts";
 import { createNewShoeShell } from "../src/ui/new-shoe-shell.ts";
-import { createInMemoryEventStore } from "../src/write/in-memory-store.ts";
+import { createInMemoryEventStore, TABLE_STREAM } from "../src/write/in-memory-store.ts";
+import { pickSuit } from "../src/felt/pick-suit.ts";
+import { projectRemainingComposition } from "../src/read/remaining-composition.ts";
+import { observeCard } from "../src/write/observe-card.ts";
+import { setSuit } from "../src/write/set-suit.ts";
+import { startShoe } from "../src/write/start-shoe.ts";
 
 /**
  * Slice 15 shell focus. UI only: arrows, Space and right-click append nothing.
@@ -206,4 +211,30 @@ test("GWT the dealing round skips disabled seats and the dealer after the last a
     assert.equal((html.split(`id="hand-${seat}"`)[1] ?? "").startsWith("></div>"), true);
   }
   assert.equal((html.match(/id="hand-D"/g) ?? []).length, 1);
+});
+
+test("nine 5s with random 0 stay 5♠ and remaining 5 of spades clamps at 0", () => {
+  const store = createInMemoryEventStore();
+  startShoe(store, { decks: 8 });
+  const suits: string[] = [];
+  for (let step = 0; step < 9; step += 1) {
+    observeCard(store, { rank: "5", seat: "1" });
+    const before = projectRemainingComposition(store.read(TABLE_STREAM));
+    const suit = pickSuit("5", before.remaining_by_rank_suit, () => 0);
+    suits.push(suit);
+    setSuit(store, { suit, seat: "1" });
+  }
+  assert.deepEqual(suits, Array.from({ length: 9 }, () => "spades"));
+  const after = projectRemainingComposition(store.read(TABLE_STREAM));
+  assert.equal(
+    after.remaining_by_rank_suit.find((cell) => cell.rank === "5" && cell.suit === "spades")
+      ?.count,
+    0,
+  );
+  assert.equal(
+    after.remaining_by_rank_suit.find((cell) => cell.rank === "5" && cell.suit === "hearts")
+      ?.count,
+    8,
+  );
+  assert.equal(after.remaining_by_suit.find((slice) => slice.suit === "spades")?.count, 96);
 });

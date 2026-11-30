@@ -21,16 +21,86 @@ const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"]
 const YELLOW = "rgb(255, 212, 63)";
 const CYAN = "rgb(0, 255, 245)";
 const RED = "rgb(239, 68, 68)";
-const FIFTEEN_FIVES = {
+const GREEN = "rgb(34, 197, 94)";
+
+const DEALING_BAR = {
   p: "P: 3.61%",
   d: "D: 7.71",
   ra: "RA: -0.87",
-  hilo: "Hi-Lo: 15 / 1.95",
-  apc: "APC: 5.84",
-  zen: "Zen: 3.89",
-  omega: "Omega II: 3.89",
+  hilo: "Hi-Lo: 3 / 0.39",
+  apc: "APC: 0.26",
+  zen: "Zen: 0.52",
+  omega: "Omega II: 0.26",
   ace: "Ace: 0.15",
 };
+const DISABLED_BAR = {
+  p: "P: 2.16%",
+  d: "D: 7.83",
+  ra: "RA: -0.87",
+  hilo: "Hi-Lo: 1 / 0.13",
+  apc: "APC: -0.13",
+  zen: "Zen: 0.00",
+  omega: "Omega II: -0.13",
+  ace: "Ace: 0.09",
+};
+const TWENTY_ONE_PRE_BAR = {
+  p: "P: 1.20%",
+  d: "D: 7.90",
+  ra: "RA: -0.87",
+  hilo: "Hi-Lo: 0 / 0.00",
+  apc: "APC: 0.25",
+  zen: "Zen: 0.13",
+  omega: "Omega II: 0.00",
+  ace: "Ace: 0.05",
+};
+const TWENTY_ONE_BAR = {
+  p: "P: 1.44%",
+  d: "D: 7.88",
+  ra: "RA: -0.87",
+  hilo: "Hi-Lo: 1 / 0.13",
+  apc: "APC: 0.51",
+  zen: "Zen: 0.38",
+  omega: "Omega II: 0.25",
+  ace: "Ace: 0.06",
+};
+const BUST_PRE_BAR = {
+  p: "P: 0.48%",
+  d: "D: 7.96",
+  ra: "RA: -0.87",
+  hilo: "Hi-Lo: -1 / -0.13",
+  apc: "APC: -0.25",
+  zen: "Zen: -0.25",
+  omega: "Omega II: -0.25",
+  ace: "Ace: 0.02",
+};
+const BUST_BAR = {
+  p: "P: 0.72%",
+  d: "D: 7.94",
+  ra: "RA: -0.87",
+  hilo: "Hi-Lo: 0 / 0.00",
+  apc: "APC: 0.13",
+  zen: "Zen: 0.00",
+  omega: "Omega II: 0.00",
+  ace: "Ace: 0.03",
+};
+
+const FULL_RANKS: Record<string, string> = {
+  A: "32", "2": "32", "3": "32", "4": "32", "5": "32", "6": "32", "7": "32",
+  "8": "32", "9": "32", "10": "32", J: "32", Q: "32", K: "32",
+};
+const DEALING_RANKS: Record<string, string> = {
+  ...FULL_RANKS, "2": "30", "3": "31", "4": "30", "5": "31", "6": "31", "7": "31",
+  "8": "31", "9": "30", "10": "31", J: "31", Q: "31", K: "31",
+};
+const DISABLED_RANKS: Record<string, string> = {
+  ...FULL_RANKS, "2": "31", "3": "31", "5": "31", "6": "31", "8": "31", "9": "31", J: "31", Q: "31", K: "31",
+};
+const TWENTY_ONE_PRE_RANKS: Record<string, string> = {
+  ...FULL_RANKS, "5": "31", "7": "31", "8": "31", "9": "31", "10": "31",
+};
+const TWENTY_ONE_RANKS: Record<string, string> = { ...TWENTY_ONE_PRE_RANKS, "6": "31" };
+const BUST_PRE_RANKS: Record<string, string> = { ...FULL_RANKS, "8": "31", "10": "31" };
+const BUST_RANKS: Record<string, string> = { ...BUST_PRE_RANKS, "5": "31" };
 
 const TOP: Record<string, string> = {
   A: "1",
@@ -123,11 +193,11 @@ const NUMPAD_ON: Record<string, { key: string; code: string; keyCode: number }> 
 
 async function dispatchKey(page: Page, key: string, code: string, keyCode: number): Promise<void> {
   const session = await page.context().newCDPSession(page);
+  const text = key.length === 1 ? { text: key, unmodifiedText: key } : {};
   await session.send("Input.dispatchKeyEvent", {
     type: "keyDown",
     key,
-    text: key,
-    unmodifiedText: key,
+    ...text,
     code,
     windowsVirtualKeyCode: keyCode,
     nativeVirtualKeyCode: keyCode,
@@ -228,6 +298,106 @@ async function seatTotal(page: Page, seat: string): Promise<{ text: string; colo
   };
 }
 
+async function focusSeat(page: Page): Promise<string> {
+  return (await page.locator(".seat-round.active").innerText()).trim();
+}
+
+async function ranksOf(page: Page, seat: string): Promise<string[]> {
+  return page.locator(`#hand-${seat} .mini`).evaluateAll((nodes) =>
+    nodes.map((node) => node.getAttribute("data-rank") ?? ""),
+  );
+}
+
+async function assertAllSpades(page: Page): Promise<void> {
+  const suits = await page.locator(".mini").evaluateAll((nodes) =>
+    nodes.map((node) => node.getAttribute("data-suit")),
+  );
+  assert.ok(suits.length > 0);
+  for (const suit of suits) assert.equal(suit, "spades");
+}
+
+async function assertSeatOrder(page: Page): Promise<void> {
+  assert.deepEqual(
+    await page.locator("#table .seat").evaluateAll((nodes) =>
+      nodes.map((node) => node.getAttribute("data-seat")),
+    ),
+    ["D", "7", "6", "5", "4", "3", "2", "1"],
+  );
+}
+
+async function assertRaRed(page: Page): Promise<void> {
+  assert.equal(
+    await page.locator("#ra").evaluate((element) => getComputedStyle(element).color),
+    RED,
+  );
+}
+
+async function assertInfoLayout(page: Page): Promise<void> {
+  assert.deepEqual(
+    await page.locator("#infoBar .info-top span").evaluateAll((nodes) => nodes.map((node) => node.id)),
+    ["penetration", "decksLeft", "ra"],
+  );
+  assert.deepEqual(
+    await page.locator("#infoBar .counts span").evaluateAll((nodes) => nodes.map((node) => node.id)),
+    ["hiLo", "apcTC", "zenTC", "omegaIITC", "aceTC"],
+  );
+}
+
+async function hoverSuit(page: Page, suit: string, tip: string): Promise<void> {
+  await page.locator(`#combinedChart .suit-slice[data-suit="${suit}"]`).hover();
+  assert.equal((await page.locator("#combinedChart .d3-tooltip").innerText()).trim(), tip);
+}
+
+async function assertDonut(page: Page, ranks: Record<string, string>, spades: string): Promise<void> {
+  for (const rank of RANKS) {
+    const label = (await page.locator(`#combinedChart .rank-label[data-chart-rank="${rank}"]`).textContent())?.trim();
+    assert.equal(label, ranks[rank], rank);
+  }
+  await hoverSuit(page, "spades", `♠: ${spades}`);
+  await hoverSuit(page, "clubs", "♣: 104");
+  await hoverSuit(page, "hearts", "♥: 104");
+  await hoverSuit(page, "diamonds", "♦: 104");
+}
+
+async function assertShown(
+  page: Page,
+  bar: Record<string, string>,
+  ranks: Record<string, string>,
+  spades: string,
+): Promise<void> {
+  assert.deepEqual(await infoBar(page), bar);
+  await assertRaRed(page);
+  await assertDonut(page, ranks, spades);
+}
+
+async function pressArrow(page: Page, direction: "left" | "right", how: "key" | "numpad"): Promise<void> {
+  if (how === "key") {
+    await page.keyboard.press(direction === "left" ? "ArrowLeft" : "ArrowRight");
+    return;
+  }
+  if (direction === "left") await dispatchKey(page, "ArrowLeft", "Numpad4", 37);
+  else await dispatchKey(page, "ArrowRight", "Numpad6", 39);
+}
+
+function rankKey(rank: string, path: "top" | "pad"): string {
+  const key = path === "top" ? TOP[rank] : PAD[rank];
+  if (!key) throw new Error(`no key for ${rank} ${path}`);
+  return key;
+}
+
+async function dealRank(page: Page, rank: string, path: "top" | "pad"): Promise<void> {
+  await pressKey(page, rankKey(rank, path));
+}
+
+async function clickSplit(page: Page, seat: string): Promise<void> {
+  const split = page.locator(`#splitBtn-${seat}`);
+  assert.equal(await split.isVisible(), true, seat);
+  assert.equal(await split.isEnabled(), true, seat);
+  await split.click();
+  await page.locator(`#hand-${seat}A .mini`).waitFor();
+  await assertPile(page, seat, "A");
+}
+
 let built = false;
 function buildDist(): void {
   if (built) return;
@@ -298,28 +468,40 @@ async function splitSeat(seat: string): Promise<void> {
 }
 
 test("keyboard_mouse_interchangeable_across_seats", async () => {
+  const keyboardFirst = async (path: "top" | "pad") => {
+    await shoe();
+    await clickSeat(page, "1");
+    await assertRing(page, "1");
+    await dealRank(page, "K", path);
+    await page.locator('#hand-1 .mini[data-rank="K"][data-suit="spades"]').waitFor();
+    await assertRing(page, "2");
+    await clickSeat(page, "3");
+    await assertRing(page, "3");
+    await page.locator('#cardsGrid button[data-rank="5"]').click();
+    await page.locator('#hand-3 .mini[data-rank="5"][data-suit="spades"]').waitFor();
+    assert.notEqual(await page.locator('#hand-3 .mini').getAttribute("data-suit"), "clubs");
+    await assertRing(page, "4");
+    await dealRank(page, "2", path);
+    await page.locator('#hand-4 .mini[data-rank="2"][data-suit="spades"]').waitFor();
+    await assertRing(page, "5");
+  };
+  await keyboardFirst("top");
+  await keyboardFirst("pad");
+
   await shoe();
-  await clickSeat(page, "4");
-  await pressKey(page, TOP["8"] ?? "8");
-  await page.locator('#hand-4 .mini[data-rank="8"][data-suit="spades"]').waitFor();
+  await clickSeat(page, "1");
+  await assertRing(page, "1");
+  await page.locator('#cardsGrid button[data-rank="K"]').click();
+  await page.locator('#hand-1 .mini[data-rank="K"][data-suit="spades"]').waitFor();
+  await assertRing(page, "2");
+  await clickSeat(page, "3");
+  await assertRing(page, "3");
+  await dealRank(page, "5", "pad");
+  await page.locator('#hand-3 .mini[data-rank="5"][data-suit="spades"]').waitFor();
+  await assertRing(page, "4");
+  await dealRank(page, "2", "top");
+  await page.locator('#hand-4 .mini[data-rank="2"][data-suit="spades"]').waitFor();
   await assertRing(page, "5");
-  await clickSeat(page, "4");
-  const pad = page.locator('#cardsGrid button[data-rank="K"]');
-  assert.equal(await pad.isVisible(), true);
-  assert.equal(await pad.isEnabled(), true);
-  await pad.click();
-  await page.locator('#hand-4 .mini[data-rank="K"]').waitFor();
-  assert.deepEqual(await seatTotal(page, "4"), { text: "Total: 18", colour: "rgb(34, 197, 94)" });
-  await clickSeat(page, "6");
-  await pressKey(page, PAD["5"] ?? "Numpad5");
-  await page.locator('#hand-6 .mini[data-rank="5"][data-suit="spades"]').waitFor();
-  await assertRing(page, "7");
-  assert.deepEqual(await seatTotal(page, "6"), { text: "Total: 5", colour: YELLOW });
-  const history = await readHistory(page);
-  assert.deepEqual(
-    history.filter((event) => event.type === "card_observed").map((event) => event.seat),
-    ["4", "4", "6"],
-  );
 });
 
 test("rank entry uses the top row and the numpad for every rank", async () => {
@@ -391,27 +573,35 @@ test("keyboard_mouse_alternating_in_split", async () => {
 });
 
 test("keyboard_bust_advance_backspace_returns_focus", async () => {
-  await shoe();
-  await pressKey(page, "[");
-  await clickSeat(page, "1");
-  await pressKey(page, "6");
-  await clickSeat(page, "1");
-  await pressKey(page, "9");
-  await page.locator('#hand-1 .mini[data-rank="9"]').waitFor();
-  assert.deepEqual(await seatTotal(page, "1"), { text: "Total: 25", colour: RED });
-  await assertRing(page, "2");
-  await page.keyboard.press("Backspace");
-  await page.locator('#hand-1 .mini[data-rank="9"]').waitFor({ state: "detached" });
-  await assertRing(page, "1");
-  assert.deepEqual(await seatTotal(page, "1"), { text: "Total: 16", colour: YELLOW });
-  assert.equal((await readHistory(page)).at(-1)?.seat, "1");
+  for (const path of ["top", "pad"] as const) {
+    await shoe();
+    await dealRank(page, "10", path);
+    await assertRing(page, "2");
+    await clickSeat(page, "1");
+    await dealRank(page, "8", path);
+    await page.locator('#hand-1 .mini[data-rank="8"]').waitFor();
+    assert.deepEqual(await seatTotal(page, "1"), { text: "Total: 18", colour: GREEN });
+    await assertRing(page, "2");
+    await assertShown(page, BUST_PRE_BAR, BUST_PRE_RANKS, "102");
 
-  await clickSeat(page, "3");
-  await pressKey(page, "4");
-  await assertRing(page, "4");
-  await page.keyboard.press("Backspace");
-  await page.locator("#hand-3 .mini").waitFor({ state: "detached" });
-  await assertRing(page, "4");
+    if (path === "top") await clickSeat(page, "1");
+    else await page.keyboard.press("ArrowRight");
+    await assertRing(page, "1");
+    await dealRank(page, "5", path);
+    await page.locator('#hand-1 .mini[data-rank="5"]').waitFor();
+    assert.deepEqual(await seatTotal(page, "1"), { text: "Total: 23", colour: RED });
+    await assertRing(page, "2");
+    await assertShown(page, BUST_BAR, BUST_RANKS, "101");
+
+    await page.keyboard.press("Backspace");
+    await page.locator('#hand-1 .mini[data-rank="5"]').waitFor({ state: "detached" });
+    await assertRing(page, "1");
+    assert.deepEqual(await seatTotal(page, "1"), { text: "Total: 18", colour: GREEN });
+    assert.equal((await readHistory(page)).at(-1)?.type, "card_withdrawn");
+    assert.equal((await readHistory(page)).at(-1)?.rank, "5");
+    assert.equal((await readHistory(page)).at(-1)?.seat, "1");
+    await assertShown(page, BUST_PRE_BAR, BUST_PRE_RANKS, "102");
+  }
 });
 
 test("keyboard_split_a_then_b_then_next_seat", async () => {
@@ -430,41 +620,75 @@ test("keyboard_split_a_then_b_then_next_seat", async () => {
 });
 
 test("keyboard_dealing_round_skips_dealer", async () => {
-  await shoe();
-  for (let step = 0; step < 8; step += 1) await pressKey(page, "5");
-  for (let step = 0; step < 7; step += 1) await pressKey(page, "Numpad5");
-  await assertRing(page, "1");
-  for (const seat of ["1", "2", "3", "4", "5", "6", "7"]) {
-    assert.equal(await page.locator(`#hand-${seat} .mini`).count(), 2, seat);
-    assert.deepEqual(await seatTotal(page, seat), { text: "Total: 10", colour: YELLOW });
+  const keys = {
+    top: ["2", "3", "4", "5", "6", "7", "0", "[", "8", "9", "2", "p", "o", "4", "9"],
+    pad: [
+      "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6", "Numpad7", "Numpad0", "NumpadSubtract",
+      "Numpad8", "Numpad9", "Numpad2", "NumpadMultiply", "NumpadDivide", "Numpad4", "Numpad9",
+    ],
+  };
+  const focus = ["2", "3", "4", "5", "6", "7", "D", "1", "2", "3", "4", "5", "6", "7", "1"];
+  for (const path of ["top", "pad"] as const) {
+    await shoe();
+    const seen: string[] = [];
+    for (const key of keys[path]) {
+      await pressKey(page, key);
+      seen.push(await focusSeat(page));
+    }
+    assert.deepEqual(seen, focus, path);
+    await assertRing(page, "1");
+    assert.deepEqual(await ranksOf(page, "D"), ["K"]);
+    assert.deepEqual(await ranksOf(page, "7"), ["10", "9"]);
+    assert.deepEqual(await ranksOf(page, "6"), ["7", "4"]);
+    assert.deepEqual(await ranksOf(page, "5"), ["6", "J"]);
+    assert.deepEqual(await ranksOf(page, "4"), ["5", "Q"]);
+    assert.deepEqual(await ranksOf(page, "3"), ["4", "2"]);
+    assert.deepEqual(await ranksOf(page, "2"), ["3", "9"]);
+    assert.deepEqual(await ranksOf(page, "1"), ["2", "8"]);
+    assert.deepEqual(await seatTotal(page, "D"), { text: "Total: 10", colour: YELLOW });
+    assert.deepEqual(await seatTotal(page, "7"), { text: "Total: 19", colour: GREEN });
+    assert.deepEqual(await seatTotal(page, "6"), { text: "Total: 11", colour: YELLOW });
+    assert.deepEqual(await seatTotal(page, "5"), { text: "Total: 16", colour: YELLOW });
+    assert.deepEqual(await seatTotal(page, "4"), { text: "Total: 15", colour: YELLOW });
+    assert.deepEqual(await seatTotal(page, "3"), { text: "Total: 6", colour: YELLOW });
+    assert.deepEqual(await seatTotal(page, "2"), { text: "Total: 12", colour: YELLOW });
+    assert.deepEqual(await seatTotal(page, "1"), { text: "Total: 10", colour: YELLOW });
+    assert.equal(await page.locator(".split-btn").count(), 0);
+    assert.equal(await page.locator(".split-hand").count(), 0);
+    await assertAllSpades(page);
+    await assertSeatOrder(page);
+    await assertInfoLayout(page);
+    // felt_table_keyboard_dealing_round and counts_keyboard_dealing_round
+    await assertShown(page, DEALING_BAR, DEALING_RANKS, "89");
   }
-  assert.equal(await page.locator("#hand-D .mini").count(), 1);
-  assert.deepEqual(await seatTotal(page, "D"), { text: "Total: 5", colour: YELLOW });
-  assert.deepEqual(await infoBar(page), FIFTEEN_FIVES);
-  for (const rank of RANKS) {
-    const label = (await page.locator(`#combinedChart .rank-label[data-chart-rank="${rank}"]`).textContent())?.trim();
-    assert.equal(label, rank === "5" ? "17" : "32", rank);
-  }
-  await page.locator('#combinedChart .suit-slice[data-suit="spades"]').hover();
-  // Eight 5♠ plus the zero-count draw still returns spades, so nine spades leave.
-  assert.equal((await page.locator("#combinedChart .d3-tooltip").innerText()).trim(), "♠: 95");
-  await page.locator('#combinedChart .suit-slice[data-suit="hearts"]').hover();
-  assert.equal((await page.locator("#combinedChart .d3-tooltip").innerText()).trim(), "♥: 98");
 });
 
 test("keyboard_twenty_one_auto_advances", async () => {
-  await shoe();
-  await pressKey(page, "0");
-  await clickSeat(page, "1");
-  await pressKey(page, "6");
-  await clickSeat(page, "1");
-  await pressKey(page, "5");
-  await page.locator('#hand-1 .mini').nth(2).waitFor();
-  assert.deepEqual(await seatTotal(page, "1"), { text: "Total: 21", colour: CYAN });
-  await assertRing(page, "2");
-  await page.keyboard.press("Backspace");
-  await assertRing(page, "1");
-  assert.deepEqual(await seatTotal(page, "1"), { text: "Total: 16", colour: YELLOW });
+  for (const path of ["top", "pad"] as const) {
+    await shoe();
+    for (const seat of ["3", "4", "5", "6", "7"]) await rightClick(page, seat);
+    await assertRing(page, "1");
+    const seen: string[] = [];
+    for (const rank of ["10", "9", "8", "5", "7"]) {
+      await dealRank(page, rank, path);
+      seen.push(await focusSeat(page));
+    }
+    assert.deepEqual(seen, ["2", "D", "1", "2", "1"], path);
+    assert.deepEqual(await ranksOf(page, "1"), ["10", "5"]);
+    assert.deepEqual(await ranksOf(page, "2"), ["9", "7"]);
+    assert.deepEqual(await ranksOf(page, "D"), ["8"]);
+    assert.deepEqual(await seatTotal(page, "1"), { text: "Total: 15", colour: YELLOW });
+    assert.deepEqual(await seatTotal(page, "2"), { text: "Total: 16", colour: YELLOW });
+    assert.deepEqual(await seatTotal(page, "D"), { text: "Total: 8", colour: YELLOW });
+    await assertAllSpades(page);
+    await assertShown(page, TWENTY_ONE_PRE_BAR, TWENTY_ONE_PRE_RANKS, "99");
+
+    await dealRank(page, "6", path);
+    await page.locator('#hand-1 .mini[data-rank="6"]').waitFor();
+    assert.deepEqual(await seatTotal(page, "1"), { text: "Total: 21", colour: CYAN });
+    await assertRing(page, "2");
+    await assertShown(page, TWENTY_ONE_BAR, TWENTY_ONE_RANKS, "98");
+  }
 });
 
 test("keyboard_arrows_manual_focus", async () => {
@@ -543,105 +767,222 @@ test("keyboard_split_header_click_follows_due_pile", async () => {
 });
 
 test("keyboard_seat_toggle_space_and_right_click", async () => {
-  await shoe();
-  const before = await readHistory(page);
-  await page.keyboard.press("Space");
-  await assertRing(page, "2");
-  const off = page.locator('[data-seat="1"] .seat-round');
-  assert.equal(await off.evaluate((element) => element.classList.contains("disabled")), true);
-  assert.equal(await off.evaluate((element) => getComputedStyle(element).backgroundColor), "rgb(102, 102, 102)");
-  await clickSeat(page, "D");
-  await page.keyboard.press("Space");
-  await rightClick(page, "D");
-  await assertRing(page, "D");
-  assert.equal(await page.locator('[data-seat="D"] .seat-round.disabled').count(), 0);
-  await rightClick(page, "D");
-  await clickSeat(page, "2");
-  await rightClick(page, "2");
-  await assertRing(page, "2");
-  assert.equal(
-    await page.locator('[data-seat="2"] .seat-round').evaluate((element) => element.classList.contains("disabled")),
-    true,
-  );
-  await page.keyboard.press("Space");
-  await assertRing(page, "2");
-  assert.equal(await page.locator(".seat-round.disabled").count(), 1);
-  assert.deepEqual(await readHistory(page), before);
+  for (const five of ["5", "Numpad5"] as const) {
+    await shoe();
+    const before = await readHistory(page);
+    await rightClick(page, "3");
+    await assertRing(page, "1");
+    assert.equal(
+      await page.locator('[data-seat="3"] .seat-round').evaluate((element) => element.classList.contains("disabled")),
+      true,
+    );
+    assert.equal(
+      await page.locator('[data-seat="3"] .seat-round').evaluate((element) => getComputedStyle(element).backgroundColor),
+      "rgb(102, 102, 102)",
+    );
+    await rightClick(page, "D");
+    await assertRing(page, "1");
+    assert.equal(await page.locator('[data-seat="D"] .seat-round.disabled').count(), 0);
+    await page.keyboard.press("ArrowRight");
+    await assertRing(page, "D");
+    await page.keyboard.press("Space");
+    await assertRing(page, "D");
+    assert.equal(await page.locator('[data-seat="D"] .seat-round.disabled').count(), 0);
+    await page.keyboard.press("ArrowLeft");
+    await assertRing(page, "1");
+    await page.keyboard.press("Space");
+    await assertRing(page, "2");
+    assert.equal(
+      await page.locator('[data-seat="1"] .seat-round').evaluate((element) => element.classList.contains("disabled")),
+      true,
+    );
+    await page.keyboard.press("ArrowRight");
+    await assertRing(page, "D");
+    await page.keyboard.press("ArrowLeft");
+    await assertRing(page, "2");
+    await rightClick(page, "1");
+    await assertRing(page, "2");
+    assert.equal(
+      await page.locator('[data-seat="1"] .seat-round').evaluate((element) => element.classList.contains("disabled")),
+      false,
+    );
+    await page.keyboard.press("Space");
+    await assertRing(page, "4");
+    assert.equal(
+      await page.locator('[data-seat="2"] .seat-round').evaluate((element) => element.classList.contains("disabled")),
+      true,
+    );
+    await rightClick(page, "4");
+    await assertRing(page, "4");
+    assert.equal(
+      await page.locator('[data-seat="4"] .seat-round').evaluate((element) => element.classList.contains("disabled")),
+      true,
+    );
+    await page.keyboard.press("Space");
+    await assertRing(page, "4");
+    assert.equal(
+      await page.locator('[data-seat="4"] .seat-round').evaluate((element) => element.classList.contains("disabled")),
+      false,
+    );
+    await pressKey(page, five);
+    await page.locator('#hand-4 .mini[data-rank="5"][data-suit="spades"]').waitFor();
+    await assertRing(page, "5");
+    for (const seat of ["2", "3"]) {
+      assert.equal(
+        await page.locator(`[data-seat="${seat}"] .seat-round`).evaluate((element) => element.classList.contains("disabled")),
+        true,
+        seat,
+      );
+    }
+    assert.equal(await page.locator(".seat-round.disabled").count(), 2);
+    const added = (await readHistory(page)).slice(before.length);
+    assert.ok(added.every((event) => event.type === "card_observed" || event.type === "card_suit_set"));
+    assert.equal(added.some((event) => /disable|toggle/i.test(event.type)), false);
+  }
 });
 
 test("keyboard_click_disabled_seat_goes_to_next_active", async () => {
-  await shoe();
-  await rightClick(page, "4");
-  await rightClick(page, "5");
-  await clickSeat(page, "4");
-  await assertRing(page, "6");
-  await page.keyboard.press("ArrowRight");
-  await assertRing(page, "3");
-  const before = await readHistory(page);
-  await rightClick(page, "4");
-  assert.deepEqual(await readHistory(page), before);
+  for (const seven of ["7", "Numpad7"] as const) {
+    await shoe();
+    await rightClick(page, "3");
+    await rightClick(page, "4");
+    await assertRing(page, "1");
+    await clickSeat(page, "3");
+    await assertRing(page, "5");
+    await pressKey(page, seven);
+    await page.locator('#hand-5 .mini[data-rank="7"][data-suit="spades"]').waitFor();
+    await assertRing(page, "6");
+  }
 });
 
 test("keyboard_disabled_seats_clear_on_next_hand_and_new_shoe", async () => {
-  await shoe();
-  await page.keyboard.press("Space");
-  await rightClick(page, "6");
-  assert.equal(await page.locator(".seat-round.disabled").count(), 2);
-  const next = page.getByRole("button", { name: "NEXT HAND" });
-  assert.equal(await next.isVisible(), true);
-  assert.equal(await next.isEnabled(), true);
-  await next.click();
-  await page.locator('#app[data-screen="felt_new_shoe"]').waitFor();
-  assert.equal(await page.locator(".seat-round.disabled").count(), 0);
-  assert.equal(await page.locator(".mini").count(), 0);
-  await assertRing(page, "1");
-  await rightClick(page, "3");
-  assert.equal(await page.locator(".seat-round.disabled").count(), 1);
-  await page.getByRole("button", { name: "NEW SHOE" }).click();
-  assert.equal(await page.locator(".seat-round.disabled").count(), 0);
-  assert.equal(
-    (await readHistory(page)).every((event) => event.type === "hand_completed" || event.type === "shoe_started"),
-    true,
-  );
+  for (const path of ["top", "pad"] as const) {
+    await shoe();
+    await rightClick(page, "2");
+    await rightClick(page, "5");
+    await assertRing(page, "1");
+    await dealRank(page, "K", path);
+    await page.locator('#hand-1 .mini[data-rank="K"][data-suit="spades"]').waitFor();
+    await assertRing(page, "3");
+    await page.getByRole("button", { name: "NEXT HAND" }).click();
+    await page.locator('#app[data-screen="felt_new_shoe"]').waitFor();
+    assert.equal(await page.locator(".seat-round.disabled").count(), 0);
+    assert.equal(await page.locator(".mini").count(), 0);
+    await assertRing(page, "1");
+    await dealRank(page, "9", path);
+    await page.locator('#hand-1 .mini[data-rank="9"][data-suit="spades"]').waitFor();
+    await assertRing(page, "2");
+    await rightClick(page, "3");
+    await rightClick(page, "4");
+    await assertRing(page, "2");
+    await page.getByRole("button", { name: "NEW SHOE" }).click();
+    await page.locator('#app[data-screen="felt_new_shoe"]').waitFor();
+    assert.equal(await page.locator(".seat-round.disabled").count(), 0);
+    await assertRing(page, "1");
+    await dealRank(page, "4", path);
+    await page.locator('#hand-1 .mini[data-rank="4"][data-suit="spades"]').waitFor();
+    await assertRing(page, "2");
+    await dealRank(page, "6", path);
+    await page.locator('#hand-2 .mini[data-rank="6"][data-suit="spades"]').waitFor();
+    await assertRing(page, "3");
+    await dealRank(page, "8", path);
+    await page.locator('#hand-3 .mini[data-rank="8"][data-suit="spades"]').waitFor();
+    assert.equal(await page.locator("#hand-3 .mini").count(), 1);
+    const types = (await readHistory(page)).map((event) => event.type);
+    assert.ok(types.includes("hand_completed"));
+    assert.equal(types.filter((type) => type === "shoe_started").length, 2);
+    assert.equal(types.some((type) => /disable|toggle/i.test(type)), false);
+  }
 });
 
 test("keyboard_disabled_seat_not_kept_on_reload", async () => {
-  await shoe();
-  await pressKey(page, "[");
-  await page.keyboard.press("Space");
-  assert.equal(await page.locator(".seat-round.disabled").count(), 1);
-  assert.equal((await readHistory(page)).some((event) => /disable|toggle/i.test(event.type)), false);
-  await page.reload();
-  await page.locator('#app[data-screen="felt_idle_no_events"]').waitFor();
-  assert.equal(await page.locator(".seat-round.disabled").count(), 0);
-  assert.equal(await page.locator(".mini").count(), 0);
-  assert.deepEqual(await readHistory(page), []);
+  for (const path of ["top", "pad"] as const) {
+    await shoe();
+    await dealRank(page, "K", path);
+    await page.locator('#hand-1 .mini[data-rank="K"]').waitFor();
+    await assertRing(page, "2");
+    await rightClick(page, "3");
+    await assertRing(page, "2");
+    assert.equal(await page.locator(".seat-round.disabled").count(), 1);
+    assert.equal((await readHistory(page)).some((event) => /disable|toggle/i.test(event.type)), false);
+    await page.reload();
+    await page.locator('#app[data-screen="felt_idle_no_events"]').waitFor();
+    assert.equal(await page.locator(".seat-round.disabled").count(), 0);
+    assert.equal(await page.locator(".mini").count(), 0);
+    assert.deepEqual(await readHistory(page), []);
+    await page.getByRole("button", { name: "NEW SHOE" }).click();
+    await page.locator('#app[data-screen="felt_new_shoe"]').waitFor();
+    assert.equal(await page.locator(".seat-round.disabled").count(), 0);
+    await assertRing(page, "1");
+    await dealRank(page, "2", path);
+    await page.locator('#hand-1 .mini[data-rank="2"][data-suit="spades"]').waitFor();
+    await assertRing(page, "2");
+    await dealRank(page, "3", path);
+    await page.locator('#hand-2 .mini[data-rank="3"][data-suit="spades"]').waitFor();
+    await assertRing(page, "3");
+    await dealRank(page, "4", path);
+    await page.locator('#hand-3 .mini[data-rank="4"][data-suit="spades"]').waitFor();
+    assert.equal(await page.locator("#hand-3 .mini").count(), 1);
+    await assertRing(page, "4");
+  }
 });
 
 test("keyboard_dealing_round_skips_disabled_and_last_active", async () => {
-  await shoe();
-  await rightClick(page, "7");
-  await rightClick(page, "3");
-  const seen: string[] = ["1"];
-  for (let step = 0; step < 11; step += 1) {
-    await pressKey(page, step < 6 ? "5" : "Numpad5");
-    seen.push((await page.locator(".seat-round.active").innerText()).trim());
-  }
-  assert.deepEqual(seen, ["1", "2", "4", "5", "6", "D", "1", "2", "4", "5", "6", "1"]);
-  for (const seat of ["3", "7"]) {
-    assert.equal(await page.locator(`#hand-${seat} .mini`).count(), 0, seat);
-    assert.equal(
-      await page.locator(`[data-seat="${seat}"] .seat-round`).evaluate((element) => element.classList.contains("disabled")),
-      true,
-      seat,
+  const keys = {
+    top: ["2", "3", "5", "6", "[", "8", "9", "p", "o"],
+    pad: ["Numpad2", "Numpad3", "Numpad5", "Numpad6", "NumpadSubtract", "Numpad8", "Numpad9", "NumpadMultiply", "NumpadDivide"],
+  };
+  for (const path of ["top", "pad"] as const) {
+    await shoe();
+    await rightClick(page, "3");
+    await rightClick(page, "6");
+    await rightClick(page, "7");
+    await assertRing(page, "1");
+    const seen: string[] = [];
+    for (const key of keys[path]) {
+      await pressKey(page, key);
+      seen.push(await focusSeat(page));
+    }
+    assert.deepEqual(seen, ["2", "4", "5", "D", "1", "2", "4", "5", "1"], path);
+    assert.deepEqual(await ranksOf(page, "1"), ["2", "8"]);
+    assert.deepEqual(await ranksOf(page, "2"), ["3", "9"]);
+    assert.deepEqual(await ranksOf(page, "4"), ["5", "Q"]);
+    assert.deepEqual(await ranksOf(page, "5"), ["6", "J"]);
+    assert.deepEqual(await ranksOf(page, "D"), ["K"]);
+    for (const seat of ["3", "6", "7"]) {
+      assert.equal(await page.locator(`#hand-${seat} .mini`).count(), 0, seat);
+      assert.equal(
+        await page.locator(`[data-seat="${seat}"] .seat-round`).evaluate((element) => element.classList.contains("disabled")),
+        true,
+        seat,
+      );
+    }
+    assert.deepEqual(await seatTotal(page, "1"), { text: "Total: 10", colour: YELLOW });
+    assert.deepEqual(await seatTotal(page, "2"), { text: "Total: 12", colour: YELLOW });
+    assert.deepEqual(await seatTotal(page, "4"), { text: "Total: 15", colour: YELLOW });
+    assert.deepEqual(await seatTotal(page, "5"), { text: "Total: 16", colour: YELLOW });
+    assert.deepEqual(await seatTotal(page, "D"), { text: "Total: 10", colour: YELLOW });
+    await assertAllSpades(page);
+    await assertSeatOrder(page);
+    assert.equal(await page.locator(".split-hand").count(), 0);
+    await assertShown(page, DISABLED_BAR, DISABLED_RANKS, "95");
+    const history = await readHistory(page);
+    assert.deepEqual(
+      history.map((event) => event.type),
+      [
+        "shoe_started",
+        ...Array.from({ length: 9 }, () => ["card_observed", "card_suit_set"]).flat(),
+      ],
     );
+    assert.deepEqual(
+      history.filter((event) => event.type === "card_observed").map((event) => event.seat),
+      ["1", "2", "4", "5", "D", "1", "2", "4", "5"],
+    );
+    for (const event of history) {
+      assert.equal(Object.hasOwn(event, "disabled"), false);
+      assert.equal(JSON.stringify(event).includes("disabled"), false);
+    }
   }
-  for (const seat of ["1", "2", "4", "5", "6"]) {
-    assert.equal(await page.locator(`#hand-${seat} .mini`).count(), 2, seat);
-  }
-  assert.equal(await page.locator("#hand-D .mini").count(), 1);
-  const bar = await infoBar(page);
-  assert.match(bar.hilo, /^Hi-Lo: 11 \/ \d\.\d{2}$/);
 });
 
 test("keyboard_split_header_click_both_done_lands_on_a", async () => {
@@ -693,28 +1034,92 @@ test("keyboard_split_layout_flip_observable", async () => {
 });
 
 test("keyboard_split_arrowleft_from_a_to_b_or_next_seat", async () => {
-  await shoe();
-  await splitSeat("1");
-  await page.keyboard.press("ArrowLeft");
-  await assertPile(page, "1", "B");
-  await page.keyboard.press("Backspace");
-  await page.locator("#hand-1B .mini").waitFor({ state: "detached" });
-  await clickSeat(page, "1");
-  await assertPile(page, "1", "A");
-  await page.keyboard.press("ArrowLeft");
-  await assertRing(page, "2");
-  assert.equal(await page.locator("#split-1 .split-hand.active").count(), 0);
+  for (const path of ["top", "pad"] as const) {
+    await shoe();
+    await dealRank(page, "K", path);
+    await clickSeat(page, "1");
+    await dealRank(page, "K", path);
+    await page.locator("#hand-1 .mini").nth(1).waitFor();
+    await clickSplit(page, "1");
+    await assertPile(page, "1", "A");
+    await pressArrow(page, "left", "key");
+    await assertPile(page, "1", "B");
+    await page.keyboard.press("Backspace");
+    await page.locator("#hand-1B .mini").waitFor({ state: "detached" });
+    await assertPile(page, "1", "B");
+    assert.deepEqual(await pileText(page, "1", "B"), { text: "Total: 10", colour: YELLOW });
+    assert.equal(await page.locator("#hand-1B .mini").count(), 0);
+    await pressArrow(page, "right", "key");
+    await assertPile(page, "1", "A");
+    await pressArrow(page, "right", "key");
+    await assertRing(page, "D");
+    await clickSeat(page, "1");
+    await assertPile(page, "1", "A");
+    await pressArrow(page, "left", "key");
+    await assertRing(page, "2");
+    assert.equal(await page.locator("#split-1 .split-hand.active").count(), 0);
+    await dealRank(page, "9", path);
+    await page.locator('#hand-2 .mini[data-rank="9"][data-suit="spades"]').waitFor();
+  }
 });
 
 test("keyboard_arrow_enters_split_seat_nearest_pile", async () => {
-  await shoe();
-  await splitSeat("2");
-  await clickSeat(page, "1");
-  await page.keyboard.press("ArrowLeft");
-  await assertPile(page, "2", "A");
-  await clickSeat(page, "3");
-  await page.keyboard.press("ArrowRight");
-  await assertPile(page, "2", "B");
+  for (const path of ["top", "pad"] as const) {
+    const how = path === "top" ? "key" : "numpad";
+    await shoe();
+    await dealRank(page, "4", path);
+    assert.equal(await focusSeat(page), "2");
+    await dealRank(page, "8", path);
+    assert.equal(await focusSeat(page), "3");
+    await clickSeat(page, "1");
+    await dealRank(page, "4", path);
+    assert.equal(await focusSeat(page), "2");
+    await dealRank(page, "8", path);
+    assert.equal(await focusSeat(page), "3");
+    await clickSplit(page, "2");
+    await clickSplit(page, "1");
+    await clickSeat(page, "7");
+    await dealRank(page, "9", path);
+    assert.equal(await focusSeat(page), "D");
+    await clickSeat(page, "7");
+    await dealRank(page, "9", path);
+    await assertPile(page, "1", "A");
+    // The pair on 7 is split so the later arrows can enter 7A and 7B.
+    // The Q5 landing above is asserted first; SPLIT then moves focus to 7A.
+    await clickSplit(page, "7");
+    await clickSeat(page, "3");
+    await assertRing(page, "3");
+    await pressArrow(page, "right", how);
+    await assertPile(page, "2", "B");
+    await pressArrow(page, "right", how);
+    await assertPile(page, "2", "A");
+    await pressArrow(page, "right", how);
+    await assertPile(page, "1", "B");
+    await pressArrow(page, "right", how);
+    await assertPile(page, "1", "A");
+    await pressArrow(page, "right", how);
+    await assertRing(page, "D");
+    await pressArrow(page, "right", how);
+    await assertPile(page, "7", "B");
+    await pressArrow(page, "right", how);
+    await assertPile(page, "7", "A");
+    await pressArrow(page, "right", how);
+    await assertRing(page, "6");
+    await pressArrow(page, "left", how);
+    await assertPile(page, "7", "A");
+    await pressArrow(page, "left", how);
+    await assertPile(page, "7", "B");
+    await pressArrow(page, "left", how);
+    await assertRing(page, "D");
+    await pressArrow(page, "left", how);
+    await assertPile(page, "1", "A");
+    await pressArrow(page, "left", how);
+    await assertPile(page, "1", "B");
+    await pressArrow(page, "left", how);
+    await assertPile(page, "2", "A");
+    await dealRank(page, "2", path);
+    await page.locator('#hand-2A .mini[data-rank="2"][data-suit="spades"]').waitFor();
+  }
 });
 
 test("keyboard_click_disabled_seat_7_goes_to_dealer", async () => {
@@ -784,28 +1189,62 @@ test("keyboard_arrow_enters_split_seat_nearest_empty_other_21", async () => {
 });
 
 test("keyboard_auto_advance_onto_split_seat_due_pile", async () => {
-  await shoe();
-  await splitSeat("2");
-  await clickSeat(page, "1");
-  await pressKey(page, "5");
-  await assertPile(page, "2", "A");
-  await pressKey(page, "3");
-  await assertPile(page, "2", "B");
-  await clickSeat(page, "2");
-  await pressKey(page, "[");
-  await page.locator('#hand-2A .mini[data-rank="K"]').waitFor();
-  await clickSeat(page, "1");
-  await pressKey(page, "4");
-  await assertPile(page, "2", "B");
-  await pressKey(page, "3");
-  await clickSeat(page, "2");
-  await pressKey(page, "[");
-  await page.locator('#hand-2B .mini[data-rank="K"]').waitFor();
-  await clickSeat(page, "1");
-  await page.keyboard.press("Backspace");
-  await page.keyboard.press("Backspace");
-  await pressKey(page, "2");
-  await assertRing(page, "3");
-  assert.equal(await page.locator("#split-2 .split-hand.active").count(), 0);
-  assert.equal(await page.locator("#hand-1 .mini[data-rank=\"2\"]").count(), 1);
+  for (const path of ["top", "pad"] as const) {
+    await shoe();
+    await clickSeat(page, "2");
+    await dealRank(page, "8", path);
+    assert.equal(await focusSeat(page), "3");
+    await clickSeat(page, "2");
+    await dealRank(page, "8", path);
+    assert.equal(await focusSeat(page), "3");
+    await clickSplit(page, "2");
+    await clickSeat(page, "4");
+    await dealRank(page, "8", path);
+    assert.equal(await focusSeat(page), "5");
+    await clickSeat(page, "4");
+    await dealRank(page, "8", path);
+    assert.equal(await focusSeat(page), "5");
+    await clickSplit(page, "4");
+    await dealRank(page, "K", path);
+    await page.locator('#hand-4A .mini[data-rank="K"]').waitFor();
+    await assertPile(page, "4", "B");
+    await clickSeat(page, "4");
+    await assertPile(page, "4", "A");
+    await dealRank(page, "3", path);
+    await page.locator('#hand-4A .mini[data-rank="3"]').waitFor();
+    assert.deepEqual(await pileText(page, "4", "A"), { text: "Total: 21", colour: CYAN });
+    await assertPile(page, "4", "B");
+    await dealRank(page, "K", path);
+    await page.locator('#hand-4B .mini[data-rank="K"]').waitFor();
+    await assertRing(page, "5");
+    await clickSeat(page, "4");
+    await assertPile(page, "4", "B");
+    await dealRank(page, "K", path);
+    await page.locator('#hand-4B .mini[data-rank="K"]').nth(1).waitFor();
+    assert.deepEqual(await pileText(page, "4", "B"), { text: "Total: 28", colour: RED });
+    await assertRing(page, "5");
+
+    await clickSeat(page, "1");
+    await dealRank(page, "5", path);
+    await page.locator('#hand-1 .mini[data-rank="5"]').waitFor();
+    await assertPile(page, "2", "A");
+    await dealRank(page, "K", path);
+    await page.locator('#hand-2A .mini[data-rank="K"]').waitFor();
+    await assertPile(page, "2", "B");
+    await clickSeat(page, "2");
+    await assertPile(page, "2", "A");
+    await dealRank(page, "3", path);
+    await page.locator('#hand-2A .mini[data-rank="3"]').waitFor();
+    assert.deepEqual(await pileText(page, "2", "A"), { text: "Total: 21", colour: CYAN });
+    await assertPile(page, "2", "B");
+    await clickSeat(page, "1");
+    await dealRank(page, "6", path);
+    await page.locator('#hand-1 .mini[data-rank="6"]').waitFor();
+    await assertPile(page, "2", "B");
+    await clickSeat(page, "3");
+    await dealRank(page, "7", path);
+    await page.locator('#hand-3 .mini[data-rank="7"][data-suit="spades"]').waitFor();
+    await assertRing(page, "5");
+    assert.equal(await page.locator("#split-4 .split-hand.active").count(), 0);
+  }
 });

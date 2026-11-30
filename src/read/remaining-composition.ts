@@ -219,8 +219,15 @@ function moveSuit(
     previous.byRankSuit.count += 1;
   }
   const next = suitCell(composition, rank, to);
-  next.bySuit.count -= 1;
+  // Original cardHandler.js clamps remaining[rank][suit] at 0 after the decrement.
+  // pickSuit(random 0) still returns spades from a zero cell (rand -= 0; 0 <= 0).
+  // The suit pie only moves when a real card leaves, so it does not count a phantom.
   next.byRankSuit.count -= 1;
+  if (next.byRankSuit.count < 0) {
+    next.byRankSuit.count = 0;
+  } else {
+    next.bySuit.count -= 1;
+  }
 }
 
 function suitCell(composition: RemainingComposition, rank: Rank, suit: Suit) {

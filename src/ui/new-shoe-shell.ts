@@ -556,12 +556,12 @@ export function createNewShoeShell(
       return landAuto(moveLeft(base));
     }
     if (seat === "D") {
-      if (length === 1 || done) return firstPlaying();
+      if (length === 1 || done) return landAuto(firstPlaying());
       return "D";
     }
     if (length > 2 && !done) return seat;
     if (length <= 0) return seat;
-    if (length === 2 && isLastActive(seat)) return firstPlaying();
+    if (length === 2 && isLastActive(seat)) return landAuto(firstPlaying());
     return landAuto(moveLeft(seat));
   }
 
