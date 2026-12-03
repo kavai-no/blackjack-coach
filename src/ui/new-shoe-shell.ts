@@ -118,8 +118,15 @@ export type NewShoeShell = {
   /** UI focus pile, or null before NEW SHOE and before any header click. */
   focusKey(): string | null;
   /**
+   * Player seats switched off. UI only: not a felt/counts/remaining field
+   * and not an event. The idle page paints the same set.
+   */
+  disabledSeats(): readonly string[];
+  /**
    * `#nextHandBtn` → Complete hand. No body.
    * Felt comes back from the felt view. Counts and remaining are not folded here.
+   * Disabled seats stay for the shoe. Focus moves to the first active seat
+   * in order 1..7 (not onto a grey seat). An accepted NEW SHOE clears them.
    */
   pressNextHand(): NextHandPress;
 };
@@ -139,7 +146,9 @@ export function createNewShoeShell(
   const splitReady = new Set<string>();
   /** UI focus. Null until NEW SHOE or a header click. Not an event. */
   let uiFocus: string | null = null;
-  /** Player seats switched off. UI only — not events, not reloaded. */
+  /** Player seats switched off. UI only — not events, not reloaded.
+   * Kept across NEXT HAND for the shoe. An accepted NEW SHOE clears them.
+   */
   const disabled = new Set<string>();
   /**
    * Pile a 21/bust auto-advance left. Backspace returns focus here.
@@ -165,6 +174,10 @@ export function createNewShoeShell(
 
     focusKey() {
       return uiFocus;
+    },
+
+    disabledSeats() {
+      return [...disabled];
     },
 
     pressNewShoe() {
@@ -420,8 +433,10 @@ export function createNewShoeShell(
       registered.length = 0;
       focusHasCard = false;
       openSeat = "1";
-      uiFocus = "1";
-      disabled.clear();
+      // First active seat, not a grey seat 1 (Kristoffer 2026-12-03).
+      // disabled.clear() here was the slice 15 hand-start clear; slice 16
+      // keeps the set until an accepted NEW SHOE.
+      uiFocus = firstPlaying();
       returnPile = null;
       provenance = "observation";
       lastDeal = null;

@@ -75,9 +75,10 @@ type PageDocument = {
 };
 
 /** Seats exist before any shoe. Hero class only. Focus ring waits for a click or NEW SHOE. */
-function idleSeatChrome(focus: string | null): string {
+function idleSeatChrome(focus: string | null, disabled: ReadonlySet<string>): string {
   return IDLE_SEATS.map((seat) => {
     const classes = ["seat-round"];
+    if (disabled.has(seat)) classes.push("disabled");
     if (seat === focus) classes.push("active");
     if (seat === "1") classes.push("your-seat");
     return `<section class="seat" data-seat="${seat}"><div class="${classes.join(" ")}">${seat}</div><div class="hand" id="hand-${seat}"></div></section>`;
@@ -88,7 +89,11 @@ function idleSeatChrome(focus: string | null): string {
  * NEW SHOE / NEXT HAND screen. `#cardsGrid` and `#suitGrid` stay mounted.
  * This page does not strip either pad.
  */
-export function presentNewShoeFragment(fragment: string, focus: string | null = null): string {
+export function presentNewShoeFragment(
+  fragment: string,
+  focus: string | null = null,
+  disabled: ReadonlySet<string> = new Set(),
+): string {
   return fragment
     .replace(
       '<button id="shuffleBtn" type="button">NEW SHOE</button>\n<button id="nextHandBtn" type="button">NEXT HAND</button>',
@@ -109,7 +114,7 @@ export function presentNewShoeFragment(fragment: string, focus: string | null = 
     )
     .replace(
       '<div class="table" id="table"></div>',
-      `<div class="table" id="table">${idleSeatChrome(focus)}</div>`,
+      `<div class="table" id="table">${idleSeatChrome(focus, disabled)}</div>`,
     );
 }
 
@@ -135,7 +140,11 @@ export function mountNewShoePage(
 
   let screen = "felt_idle_no_events";
   const paint = () => {
-    root.innerHTML = presentNewShoeFragment(shell.html(), shell.focusKey());
+    root.innerHTML = presentNewShoeFragment(
+      shell.html(),
+      shell.focusKey(),
+      new Set(shell.disabledSeats()),
+    );
     root.querySelector("#shuffleBtn")?.addEventListener("click", () => {
       const result = shell.pressNewShoe();
       if (!result.cancelled) {
