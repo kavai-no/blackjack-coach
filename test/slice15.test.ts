@@ -149,8 +149,18 @@ test("GWT Space and right-click toggle without events, and a disabled click walk
   assert.notEqual(shell.focusKey(), "4");
   assert.equal(calls.length, before);
 
+  // Slice 16 reverses the 2026-11-12 lock "cleared at every hand start"
+  // (issue #39, ruling_disabled_seats_persist_for_shoe). NEXT HAND keeps
+  // the grey seats. Seat 1 is off, so the ring is the first active seat.
   shell.pressNextHand();
-  assert.equal(shell.html().includes("seat-round disabled"), false);
+  assert.match(shell.html(), /data-seat="1"><div class="seat-round disabled/);
+  assert.match(shell.html(), /data-seat="4"><div class="seat-round disabled/);
+  assert.match(shell.html(), /data-seat="5"><div class="seat-round disabled/);
+  assert.match(shell.html(), /data-seat="7"><div class="seat-round disabled/);
+  assert.equal(shell.html().includes('data-seat="2"><div class="seat-round disabled'), false);
+  assert.equal(shell.html().includes('data-seat="3"><div class="seat-round disabled'), false);
+  assert.equal(shell.html().includes('data-seat="6"><div class="seat-round disabled'), false);
+  assert.equal(shell.focusKey(), "2");
   shell.pressToggleSeat("3");
   assert.match(shell.html(), /data-seat="3"><div class="seat-round disabled/);
   shell.pressNewShoe();

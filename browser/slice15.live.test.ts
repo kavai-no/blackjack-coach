@@ -856,25 +856,51 @@ test("keyboard_click_disabled_seat_goes_to_next_active", async () => {
 });
 
 test("keyboard_disabled_seats_clear_on_next_hand_and_new_shoe", async () => {
+  // Issue #39 section B. NEXT HAND no longer clears disabled seats (the
+  // 2026-11-12 hand-start lock is superseded by slice 16). After NEXT HAND
+  // seats 2 and 5 stay grey and 9 on seat 1 leaves the ring on 3, so the
+  // right-click on 3 greys the focused seat and the ring stays on 3.
+  // Accepted NEW SHOE still clears them. No info-bar or donut numbers:
+  // the HCL gives none for this scenario.
   for (const path of ["top", "pad"] as const) {
     await shoe();
     await rightClick(page, "2");
     await rightClick(page, "5");
     await assertRing(page, "1");
+    assert.equal(await page.locator(".seat-round.disabled").count(), 2);
     await dealRank(page, "K", path);
     await page.locator('#hand-1 .mini[data-rank="K"][data-suit="spades"]').waitFor();
     await assertRing(page, "3");
     await page.getByRole("button", { name: "NEXT HAND" }).click();
     await page.locator('#app[data-screen="felt_new_shoe"]').waitFor();
-    assert.equal(await page.locator(".seat-round.disabled").count(), 0);
     assert.equal(await page.locator(".mini").count(), 0);
+    assert.equal(await page.locator(".hand-total").count(), 0);
+    assert.equal(
+      await page.locator('[data-seat="2"] .seat-round').evaluate((element) => element.classList.contains("disabled")),
+      true,
+    );
+    assert.equal(
+      await page.locator('[data-seat="5"] .seat-round').evaluate((element) => element.classList.contains("disabled")),
+      true,
+    );
+    assert.equal(await page.locator(".seat-round.disabled").count(), 2);
     await assertRing(page, "1");
     await dealRank(page, "9", path);
     await page.locator('#hand-1 .mini[data-rank="9"][data-suit="spades"]').waitFor();
-    await assertRing(page, "2");
+    await assertRing(page, "3");
     await rightClick(page, "3");
+    await assertRing(page, "3");
+    assert.equal(
+      await page.locator('[data-seat="3"] .seat-round').evaluate((element) => element.classList.contains("disabled")),
+      true,
+    );
     await rightClick(page, "4");
-    await assertRing(page, "2");
+    await assertRing(page, "3");
+    assert.equal(
+      await page.locator('[data-seat="4"] .seat-round').evaluate((element) => element.classList.contains("disabled")),
+      true,
+    );
+    assert.equal(await page.locator(".seat-round.disabled").count(), 4);
     await page.getByRole("button", { name: "NEW SHOE" }).click();
     await page.locator('#app[data-screen="felt_new_shoe"]').waitFor();
     assert.equal(await page.locator(".seat-round.disabled").count(), 0);
@@ -889,7 +915,7 @@ test("keyboard_disabled_seats_clear_on_next_hand_and_new_shoe", async () => {
     await page.locator('#hand-3 .mini[data-rank="8"][data-suit="spades"]').waitFor();
     assert.equal(await page.locator("#hand-3 .mini").count(), 1);
     const types = (await readHistory(page)).map((event) => event.type);
-    assert.ok(types.includes("hand_completed"));
+    assert.equal(types.filter((type) => type === "hand_completed").length, 2);
     assert.equal(types.filter((type) => type === "shoe_started").length, 2);
     assert.equal(types.some((type) => /disable|toggle/i.test(type)), false);
   }
