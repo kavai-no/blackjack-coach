@@ -723,7 +723,8 @@ test("mobile viewport shows the same word and box", async () => {
     const style = await boxStyle(page);
     assert.equal(style.chipColor, WORD_COLOUR.DOUBLE);
     assert.equal(style.background, WHITE);
-    assert.equal(style.borderWidth, "5px");
+    // Issue #45 §4.2: at most 480px the advice border is 4px, not the desktop 5px.
+    assert.equal(style.borderWidth, "4px");
     assert.equal(style.borderColor, GOLD);
   } finally {
     await page.setViewportSize({ width: 1280, height: 900 });

@@ -76,7 +76,22 @@ type PageDocument = {
   ): void;
 };
 
-/** Seats exist before any shoe. Playing marks are UI only (default seat 1). Focus ring waits for a click or NEW SHOE. */
+/** Last phone key outline. UI only, not an event. Lost on reload. */
+let lastTappedKey: string | null = null;
+
+function applyTapped(root: AppRoot, token: string | null): void {
+  if (!token) return;
+  const splitAt = token.indexOf(":");
+  const kind = splitAt < 0 ? token : token.slice(0, splitAt);
+  const value = splitAt < 0 ? "" : token.slice(splitAt + 1);
+  const selector =
+    kind === "rank"
+      ? `#cardsGrid button[data-rank="${value}"]`
+      : kind === "suit"
+        ? `#suitGrid button[data-suit="${value}"]`
+        : "#backspaceBtn";
+  root.querySelector(selector)?.classList.add("tapped");
+}
 function idleSeatChrome(
   focus: string | null,
   disabled: ReadonlySet<string>,
@@ -121,7 +136,7 @@ export function presentNewShoeFragment(
     )
     .replace(
       '<div class="table" id="table"></div>',
-      `<div class="table" id="table">${idleSeatChrome(focus, disabled, playing)}</div>`,
+      `<div class="table" id="table"><div class="felt-arc" aria-hidden="true"></div>${idleSeatChrome(focus, disabled, playing)}</div>`,
     );
 }
 
@@ -153,6 +168,7 @@ export function mountNewShoePage(
       new Set(shell.disabledSeats()),
       new Set(shell.playingSeats()),
     );
+    applyTapped(root, lastTappedKey);
     root.querySelector("#shuffleBtn")?.addEventListener("click", () => {
       const result = shell.pressNewShoe();
       if (!result.cancelled) {
@@ -166,6 +182,7 @@ export function mountNewShoePage(
     });
     bindRankPad(root, shell, paint, random);
     bindSuitPad(root, shell, paint);
+    bindBackspace(root, shell, paint);
     bindSplit(root, shell, paint, () => {
       screen = "felt_split";
     });
@@ -198,7 +215,7 @@ export function mountNewShoePage(
       const rank = RANK_BY_KEY[key];
       if (!rank) return;
       event.preventDefault?.();
-      playRank(shell, paint, random, rank);
+      playRank(shell, paint, random, rank, false);
       return;
     }
     if (Object.hasOwn(SUIT_BY_KEY, key)) {
@@ -249,7 +266,7 @@ function bindRankPad(
     button.addEventListener("click", () => {
       const rank = button.getAttribute("data-rank");
       if (!rank) return;
-      playRank(shell, paint, random, rank);
+      playRank(shell, paint, random, rank, true);
     });
   }
 }
@@ -259,12 +276,14 @@ function playRank(
   paint: () => void,
   random: () => number,
   rank: string,
+  tapped: boolean,
 ): void {
   const observed = shell.pressRank(rank);
   if (observed.rejected) return;
   const suit = pickSuit(rank, rankSuitCells(observed.html), random);
   shell.pressSuit(suit);
   shell.advanceFocus();
+  if (tapped) lastTappedKey = `rank:${rank}`;
   paint();
 }
 
@@ -297,6 +316,16 @@ function bindSplit(
   }
 }
 
+/** Phone backspace key. Same entry as the Backspace key: `pressWithdraw`. */
+function bindBackspace(root: AppRoot, shell: NewShoeShell, paint: () => void): void {
+  root.querySelector("#backspaceBtn")?.addEventListener("click", () => {
+    const result = shell.pressWithdraw();
+    if (result.rejected) return;
+    lastTappedKey = "back";
+    paint();
+  });
+}
+
 /** Suit pad → POST set-suit on the focus seat. Rejected when no card is there. */
 function bindSuitPad(root: AppRoot, shell: NewShoeShell, paint: () => void): void {
   for (const button of Array.from(root.querySelectorAll("#suitGrid button"))) {
@@ -304,7 +333,9 @@ function bindSuitPad(root: AppRoot, shell: NewShoeShell, paint: () => void): voi
       const suit = button.getAttribute("data-suit");
       if (!suit) return;
       const result = shell.pressSuit(suit);
-      if (!result.rejected) paint();
+      if (result.rejected) return;
+      lastTappedKey = `suit:${suit}`;
+      paint();
     });
   }
 }
