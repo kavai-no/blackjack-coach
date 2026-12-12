@@ -16,6 +16,8 @@ import type { DomainEvent } from "../src/write/events.ts";
  * the read-only `readTable`. Real clicks and real keys. Rank entry uses both
  * the top-row keys and the NumLock-on numpad. No hero step: split needs none.
  * Gates: live_page_not_proven_12b, live_page_not_proven_13 (03).
+ * Issue #45 §5: the strip backspace key is in the DOM and hidden above 480px.
+ * Keyboard Backspace stays the desktop withdraw control.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -169,8 +171,9 @@ async function newShoe(page: Page): Promise<void> {
   assert.equal(await shoe.isEnabled(), true);
   await shoe.click();
   await page.locator('#app[data-screen="felt_new_shoe"]').waitFor();
-  assert.equal(await page.locator("#backspaceBtn").count(), 0);
-  assert.equal(await page.locator("button", { hasText: "⌫" }).count(), 0);
+  // Issue #45 §5: strip key exists, not displayed at the desktop viewport.
+  assert.equal(await page.locator("#backspaceBtn").isVisible(), false);
+  assert.equal(await page.getByRole("button", { name: "undo last card" }).count(), 0);
 }
 
 async function clickSeat(page: Page, seat: string): Promise<void> {
@@ -286,9 +289,9 @@ const PILE_RING = "rgb(34, 197, 94)";
 const GREEN = "rgb(34, 197, 94)";
 
 async function assertNoWithdraw(page: Page): Promise<void> {
-  assert.equal(await page.locator("#backspaceBtn").count(), 0);
-  assert.equal(await page.locator("button", { hasText: "⌫" }).count(), 0);
-  assert.equal(await page.getByRole("button", { name: /withdraw|backspace/i }).count(), 0);
+  // Issue #45 §5. Keyboard Backspace stays the only visible desktop undo.
+  assert.equal(await page.locator("#backspaceBtn").isVisible(), false);
+  assert.equal(await page.getByRole("button", { name: /undo last card|withdraw|backspace/i }).count(), 0);
 }
 
 async function assertSplitFocus(page: Page, hand: "A" | "B", seat = "1"): Promise<void> {

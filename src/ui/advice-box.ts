@@ -5,6 +5,13 @@ export type AdviceChip = {
   word: Exclude<AdviceWord, "">;
 };
 
+export type AdviceGrid = {
+  mode: "blank" | "single" | "grid";
+  /** Chips the phone grid shows. Desktop still paints every chip. */
+  shown: AdviceChip[];
+  overflow: number;
+};
+
 const PLAYERS = ["1", "2", "3", "4", "5", "6", "7"];
 
 /**
@@ -48,10 +55,28 @@ export function selectAdviceChips(
   return chips;
 }
 
+/**
+ * Phone advice grid over the 17b selector (issue #45, 4.2).
+ * One chip, or one marked split seat (`HIT A` / `STAND B`, no colon), stays
+ * a single centred word. Two or more labelled entries are a 2x2 grid.
+ * Past four, the rest are `+N` and are not dropped.
+ */
+export function selectAdviceGrid(chips: readonly AdviceChip[]): AdviceGrid {
+  if (chips.length === 0) return { mode: "blank", shown: [], overflow: 0 };
+  if (chips.length === 1) return { mode: "single", shown: [...chips], overflow: 0 };
+  if (chips.length === 2 && chips.every((chip) => !chip.text.includes(":"))) {
+    return { mode: "single", shown: [...chips], overflow: 0 };
+  }
+  const shown = chips.slice(0, 4);
+  return { mode: "grid", shown, overflow: chips.length - shown.length };
+}
+
 export function renderAdviceBox(chips: readonly AdviceChip[]): string {
   if (chips.length === 0) return `<div id="advice"></div>`;
+  const grid = selectAdviceGrid(chips);
   const body = chips
     .map((chip) => `<span class="adv-chip adv-${chip.word.toLowerCase()}">${chip.text}</span>`)
     .join("");
-  return `<div id="advice">${body}</div>`;
+  const more = grid.overflow > 0 ? `<span class="adv-more">+${grid.overflow}</span>` : "";
+  return `<div id="advice" data-advice-mode="${grid.mode}">${body}${more}</div>`;
 }

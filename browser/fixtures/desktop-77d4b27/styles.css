@@ -1,0 +1,243 @@
+/* NEW SHOE chrome only. Parked widgets are not on this page. */
+:root { font-size: 14px; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #0d1117;
+  color: #eee;
+  font-family: system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+  height: 100dvh;
+}
+#app {
+  width: 460px;
+  max-width: 100%;
+  margin: 0 auto;
+  background: #0d1117;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.topbar {
+  background: linear-gradient(to bottom, #1a1f2e, #0f172a);
+  padding: 10px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  box-shadow: 0 2px 10px #0008;
+}
+.btn {
+  border: none;
+  font: inherit;
+  padding: 8px 16px;
+  border-radius: 12px;
+  font-weight: bold;
+  cursor: pointer;
+  text-align: center;
+  flex: 1;
+  max-width: 120px;
+}
+.shuffle { background: #dc2626; color: #fff; }
+.next-hand { background: #22c55e; color: #fff; }
+.btn:active { transform: scale(0.96); }
+.table-container { flex: 1; overflow: hidden; position: relative; min-height: 150px; }
+#advice {
+  background: #fff;
+  color: #000;
+  padding: 8px;
+  margin: 8px;
+  border-radius: 12px;
+  font-size: 2.1rem;
+  font-weight: bold;
+  text-align: center;
+  border: 5px solid #ffd43f;
+  transition: all .3s ease;
+  line-height: 1.2;
+  flex-shrink: 0;
+  min-height: calc(2.1rem * 1.2 + 16px + 10px);
+}
+#advice .adv-hit { color: #17BE70; }
+#advice .adv-stand { color: #dc2626; }
+#advice .adv-double { color: #e11d48; }
+#advice .adv-split { color: #2299F9; }
+#advice .adv-chip {
+  display: inline-block;
+  white-space: nowrap;
+}
+#advice .adv-chip + .adv-chip::before {
+  content: "·";
+  color: #000;
+  padding: 0 0.35em;
+}
+.table {
+  display: flex;
+  gap: 0;
+  overflow-x: auto;
+  padding-top: 5px;
+  height: 100%;
+}
+.seat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.seat-round {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  font-size: 0.9rem;
+  box-shadow: 0 4px 12px #0008;
+  cursor: pointer;
+}
+.seat[data-seat="D"] .seat-round { background: #991b1b; color: #fca5a5; }
+.seat:not([data-seat="D"]) .seat-round { background: #1e40af; color: #93c5fd; }
+/* Beat the attribute selector above. Disabled stays #666 via !important. */
+.seat:not([data-seat="D"]) .seat-round.your-seat {
+  background: #166534;
+  color: #fff;
+  box-shadow: 0 0 0 4px #22c55e, 0 0 20px #22c55e88;
+}
+.seat-round.active { box-shadow: 0 0 0 4px #00ff88; }
+.seat:not([data-seat="D"]) .seat-round.active.your-seat {
+  background: #166534;
+  color: #fff;
+  box-shadow: 0 0 0 4px #00ff88, 0 0 20px #22c55e88;
+}
+/* Layout parity: original styles.css:38 lays every .hand out as a flex
+   column on every screen. Owned here, not patched after NEXT HAND. */
+.hand {
+  display: flex;
+  flex-direction: column;
+  min-height: 12px;
+  width: 100%;
+  padding-bottom: 25px;
+}
+.mini {
+  width: 35px;
+  height: 46px;
+  background: linear-gradient(135deg, #fff, #f0f0f0);
+  border-radius: 8px;
+  margin: 0 auto -25px auto;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px #0008, inset 0 0 20px rgba(255, 255, 255, 0.1);
+  border: 2px solid #333;
+  position: relative;
+  color: #000;
+}
+.mini[data-suit="hearts"],
+.mini[data-suit="diamonds"] { color: #dc2626; }
+.mini[data-suit="spades"],
+.mini[data-suit="clubs"] { color: #000; }
+.corner { position: absolute; font-weight: bold; line-height: 1; }
+.corner.top-left { top: 2px; left: 3px; }
+.corner.bottom-right { bottom: 2px; right: 3px; transform: rotate(180deg); }
+.suit { position: absolute; font-weight: normal; line-height: 1; }
+.suit.top-right { top: 0; right: 2px; }
+.suit.bottom-left { bottom: 0; left: 2px; transform: rotate(180deg); }
+.split-container {
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 2px;
+  justify-content: center;
+  margin-top: 10px;
+}
+.split-hand {
+  width: 48%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border: 2px solid transparent;
+  position: relative;
+}
+.split-hand.active { border-color: #22c55e; box-shadow: 0 0 15px #22c55e44; }
+/* Flipped layout: DOM stays A then B so :last-of-type is B.
+   row-reverse paints A on the right and B on the left.
+   B's right margin is the old -11px. With the 2px gap the visible
+   overlap is 9px, and B (later, z-index 1) draws over A. */
+.split-hand:last-of-type { margin-right: -11px; z-index: 1; }
+.seat-round.disabled {
+  background: #666 !important;
+  color: #aaa !important;
+  box-shadow: 0 2px 8px #0008 !important;
+}
+.split-label { font-size: 0.75rem; color: #aaa; margin-bottom: 4px; }
+.hand-total { font-size: 0.8rem; text-align: center; margin-top: 5px; }
+.split-btn {
+  background: #ea580c;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.75rem;
+  margin-top: 8px;
+  cursor: pointer;
+}
+.split-btn:active { transform: scale(0.96); }
+#infoBar { margin: 8px; display: grid; gap: 8px; }
+.info-top {
+  display: flex;
+  justify-content: space-evenly;
+  align-items: center;
+  text-align: center;
+  flex-wrap: wrap;
+}
+#ra.negative { color: #ef4444; }
+.counts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  justify-items: center;
+  margin: 8px auto;
+}
+.bottom {
+  background: #161b22;
+  padding: 12px;
+  display: flex;
+  align-items: stretch;
+}
+.charts-grid {
+  display: flex;
+  flex: 1;
+  min-height: 180px;
+  border-radius: 10px;
+  background: #0d1117;
+  box-shadow: 0 2px 8px #0006;
+  overflow: hidden;
+}
+#combinedChart { width: 100%; min-height: 180px; flex: 1; position: relative; }
+#combinedChart svg { width: 100%; height: 180px; display: block; }
+#combinedChart .rank-label,
+#combinedChart .suit-label { pointer-events: none; }
+#combinedChart .suit-slice,
+#combinedChart .rank-path { cursor: pointer; }
+.d3-tooltip {
+  position: absolute;
+  z-index: 30;
+  left: 8px;
+  bottom: 8px;
+  background: rgba(0, 0, 0, 0.85);
+  color: #fff;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 0.85rem;
+}
+.d3-tooltip[hidden] { display: none; }
+button, [role="button"] { cursor: pointer; }
+@media (max-width: 420px) {
+  .seat-round { width: 40px; height: 40px; font-size: 0.8rem; }
+  .btn { max-width: none; }
+}
+@media (max-width: 400px) {
+  .mini { width: 28px; height: 38px; margin: 0 auto -20px auto; }
+  .hand { overflow: hidden; padding-bottom: 20px; }
+}

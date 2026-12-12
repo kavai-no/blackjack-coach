@@ -275,8 +275,12 @@ test("POST withdraw-card accepts the named pile's last card and rejects anything
 
 test("GWT Backspace withdraws the last registered card and restores counts and remaining", () => {
   const { store, calls, shell } = wired();
-  assert.equal(shell.html().includes('id="backspaceBtn"'), false);
-  assert.equal(/⌫/.test(shell.html()), false);
+  // Issue #45 §4.3: the phone strip's backspace key is in the markup and
+  // calls pressWithdraw. It is not a second command. The visible copy still
+  // does not say "withdraw" (aria-label is "undo last card").
+  assert.equal(shell.html().includes('id="backspaceBtn"'), true);
+  assert.equal(shell.html().includes('aria-label="undo last card"'), true);
+  assert.equal(/⌫/.test(shell.html()), true);
   assert.equal(/withdraw/i.test(shell.html()), false);
   assert.equal(shell.pressWithdraw().rejected, true);
   assert.equal(calls.length, 0);
@@ -503,6 +507,10 @@ test("withdraw-card boundary reuses withdrawCard and does not re-derive counts o
     new URL("../src/pages/new-shoe-page.ts", import.meta.url),
     "utf8",
   );
+  const stripSrc = readFileSync(
+    new URL("../src/ui/mobile-presentation.ts", import.meta.url),
+    "utf8",
+  );
   assert.match(httpSrc, /withdrawCard\(/);
   assert.match(httpSrc, /projectFeltTable\(/);
   assert.match(httpSrc, /projectCountsInfoBar\(/);
@@ -518,9 +526,14 @@ test("withdraw-card boundary reuses withdrawCard and does not re-derive counts o
 
   assert.match(shellSrc, /WITHDRAW_CARD_PATH/);
   assert.match(shellSrc, /pressWithdraw/);
+  // Issue #45 §4.3: the strip renderer owns the button. The page only
+  // binds #backspaceBtn to the existing pressWithdraw entry. No new command.
   assert.equal(shellSrc.includes('id="backspaceBtn"'), false);
   assert.equal(shellSrc.includes("renderBackspace"), false);
   assert.equal(pageSrc.includes('id="backspaceBtn"'), false);
+  assert.equal(stripSrc.includes('id="backspaceBtn"'), true);
+  assert.match(pageSrc, /#backspaceBtn/);
+  assert.match(pageSrc, /pressWithdraw/);
   assert.equal(pageSrc.includes("bindWithdraw"), false);
   assert.match(pageSrc, /RANK_BY_KEY/);
   assert.match(pageSrc, /å/);

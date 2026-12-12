@@ -16,6 +16,13 @@ import {
 } from "../http/handle.ts";
 import { renderAdviceBox, selectAdviceChips } from "./advice-box.ts";
 import {
+  renderCountTiles,
+  renderLastCardStrip,
+  selectLastCardStrip,
+  selectWithdrawTarget,
+  type StripProvenance,
+} from "./mobile-presentation.ts";
+import {
   freshShoeCountsInfoBar,
   SHOE_DECKS,
   type CountsInfoBar,
@@ -650,15 +657,7 @@ export function createNewShoeShell(
   }
 
   function withdrawTarget(): { rank: Rank; seat: string } | undefined {
-    if (provenance === "manual") {
-      if (!uiFocus) return undefined;
-      for (let index = registered.length - 1; index >= 0; index -= 1) {
-        const card = registered[index];
-        if (card && card.seat === uiFocus) return card;
-      }
-      return undefined;
-    }
-    return registered.at(-1);
+    return selectWithdrawTarget(provenance, uiFocus, registered);
   }
 
   function dropRegistered(rank: Rank, seat: string): void {
@@ -716,6 +715,7 @@ export function createNewShoeShell(
       disabled,
       adviceNow,
       markState.marks,
+      { provenance, registered },
     );
   }
 }
@@ -731,8 +731,8 @@ function view<T extends object>(response: HttpResponse, name: string): T {
   return response.body as T;
 }
 
-function frame(body: string): string {
-  return `<button id="shuffleBtn" type="button">NEW SHOE</button>\n<button id="nextHandBtn" type="button">NEXT HAND</button>\n${renderRankPad()}\n${renderSuitPad()}\n${body}`;
+function frame(body: string, strip: ReturnType<typeof selectLastCardStrip>): string {
+  return `<button id="shuffleBtn" type="button">NEW SHOE</button>\n<button id="nextHandBtn" type="button">NEXT HAND</button>\n${renderRankPad()}\n${renderSuitPad()}\n${renderLastCardStrip(strip)}\n${body}\n<div id="mobileKeypad" class="mobile-only"></div>`;
 }
 
 function renderRankPad(): string {
@@ -799,6 +799,12 @@ function renderIdle(): string {
   // Idle chart and info bar. freshShoe* is not written to the store.
   return frame(
     `<div id="table"></div>\n${renderAdviceBox([])}\n${renderInfo(freshShoeCountsInfoBar())}\n${renderDonut(freshShoeRemaining())}`,
+    selectLastCardStrip({
+      provenance: "observation",
+      focus: null,
+      registered: [],
+      felt: null,
+    }),
   );
 }
 
@@ -810,13 +816,24 @@ function renderNewShoe(
   disabled: ReadonlySet<string>,
   advice: PlayAdvice,
   playing: ReadonlySet<string>,
+  stripSource: {
+    provenance: StripProvenance;
+    registered: readonly { rank: Rank; seat: string }[];
+  },
 ): string {
   const seats = felt.seat_piles
     .map((pile) => renderSeat(felt, pile, focus, disabled, playing))
     .join("\n");
   const box = renderAdviceBox(selectAdviceChips(advice.entries, playing, disabled, focus));
+  const strip = selectLastCardStrip({
+    provenance: stripSource.provenance,
+    focus,
+    registered: stripSource.registered,
+    felt,
+  });
   return frame(
-    `<div id="table">\n${seats}\n</div>\n${box}\n${renderInfo(counts)}\n${renderDonut(remaining)}`,
+    `<div id="table">\n<div class="felt-arc" aria-hidden="true"></div>\n${seats}\n</div>\n${box}\n${renderInfo(counts)}\n${renderDonut(remaining)}`,
+    strip,
   );
 }
 
@@ -893,7 +910,7 @@ function renderCard(card: FeltTable["seat_piles"][number]["cards"][number]): str
 
 function renderInfo(counts: CountsInfoBar): string {
   const chrome = counts.panel_chrome;
-  return `<section id="infoBar" data-chrome-id="${chrome.id}" style="background:${chrome.bg};padding:${chrome.padding};border-radius:${chrome.radius};font-size:${chrome.font}"><div class="info-top" data-info-top="${chrome.info_top}" data-layout="${counts.layout_order}"><span id="penetration">${counts.penetration}</span><span id="decksLeft">${counts.decks_left}</span><span id="ra" class="${counts.ra.className}" data-value="${counts.ra.value}" style="color:${counts.ra.colour}">${counts.ra.label} ${counts.ra.value}</span></div><div class="counts" data-counts-grid="${chrome.counts_grid}"><span id="hiLo">${counts.hilo_display}</span><span id="apcTC">${counts.apc_tc}</span><span id="zenTC">${counts.zen_tc}</span><span id="omegaIITC">${counts.omega_ii_tc}</span><span id="aceTC">${counts.ace_tc}</span></div></section>`;
+  return `<section id="infoBar" data-chrome-id="${chrome.id}" style="background:${chrome.bg};padding:${chrome.padding};border-radius:${chrome.radius};font-size:${chrome.font}"><div class="info-top" data-info-top="${chrome.info_top}" data-layout="${counts.layout_order}"><span id="penetration">${counts.penetration}</span><span id="decksLeft">${counts.decks_left}</span><span id="ra" class="${counts.ra.className}" data-value="${counts.ra.value}" style="color:${counts.ra.colour}">${counts.ra.label} ${counts.ra.value}</span></div><div class="counts" data-counts-grid="${chrome.counts_grid}"><span id="hiLo">${counts.hilo_display}</span><span id="apcTC">${counts.apc_tc}</span><span id="zenTC">${counts.zen_tc}</span><span id="omegaIITC">${counts.omega_ii_tc}</span><span id="aceTC">${counts.ace_tc}</span></div>${renderCountTiles(counts)}</section>`;
 }
 
 function renderDonut(remaining: RemainingComposition): string {

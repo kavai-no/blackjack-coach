@@ -14,7 +14,8 @@ import type { DomainEvent } from "../src/write/events.ts";
  * boot.js mounts the page. Helpers are copied for this file only.
  * `pickSuitRandom` is 0, so a rank click's auto-suit is spades.
  * The suit pad corrects a suit when the journey names one.
- * Backspace is the only withdraw control. There is no ⌫ button.
+ * Backspace is the desktop withdraw control. Issue #45 §5 adds a strip
+ * key with the same pressWithdraw entry; above 480px that key is not shown.
  * NEXT HAND is not used.
  */
 
@@ -169,8 +170,9 @@ async function newShoe(page: Page): Promise<void> {
   assert.equal(await shoe.isEnabled(), true);
   await shoe.click();
   await page.locator('#app[data-screen="felt_new_shoe"]').waitFor();
-  assert.equal(await page.locator("#backspaceBtn").count(), 0);
-  assert.equal(await page.locator("button", { hasText: "⌫" }).count(), 0);
+  // Issue #45 §5: the strip key is in the DOM and display:none above 480px.
+  assert.equal(await page.locator("#backspaceBtn").isVisible(), false);
+  assert.equal(await page.getByRole("button", { name: "undo last card" }).count(), 0);
 }
 
 async function clickSeat(page: Page, seat: string): Promise<void> {
@@ -284,9 +286,9 @@ const CYAN = "rgb(0, 255, 245)";
 const PILE_RING = "rgb(34, 197, 94)";
 
 async function assertNoWithdraw(page: Page): Promise<void> {
-  assert.equal(await page.locator("#backspaceBtn").count(), 0);
-  assert.equal(await page.locator("button", { hasText: "⌫" }).count(), 0);
-  assert.equal(await page.getByRole("button", { name: /withdraw|backspace/i }).count(), 0);
+  // Issue #45 §5. Keyboard Backspace stays the only visible desktop undo.
+  assert.equal(await page.locator("#backspaceBtn").isVisible(), false);
+  assert.equal(await page.getByRole("button", { name: /undo last card|withdraw|backspace/i }).count(), 0);
 }
 
 async function assertSplitFocus(page: Page, hand: "A" | "B"): Promise<void> {
