@@ -325,6 +325,7 @@ test("GWT Backspace withdraws the last registered card and restores counts and r
       ["GET", "/views/felt"],
       ["GET", "/views/counts"],
       ["GET", "/views/remaining"],
+      ["GET", "/views/play-advice"],
     ],
   );
   assert.deepEqual(calls[0]?.body, { rank: "A", seat: "1" });

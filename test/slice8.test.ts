@@ -168,6 +168,7 @@ test("GWT first NEW SHOE paints empty felt, RA −0.875, full 8-deck donut", () 
       ["GET", "/views/felt"],
       ["GET", "/views/counts"],
       ["GET", "/views/remaining"],
+      ["GET", "/views/play-advice"],
     ],
   );
   assert.deepEqual(calls[0]?.body, { decks: 8 });
@@ -403,6 +404,7 @@ test("GWT mid-shoe NEW SHOE emits hand_completed then shoe_started and repaints 
       ["GET", "/views/felt"],
       ["GET", "/views/counts"],
       ["GET", "/views/remaining"],
+      ["GET", "/views/play-advice"],
     ],
   );
 });

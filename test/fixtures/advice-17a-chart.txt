@@ -1,0 +1,45 @@
+NORMATIVE CHART, 17a (dealer upcard across; H hit, S stand, D double, P split; 10 means any 10-value card). Rules: 8 decks, dealer stands on soft 17, double after split, double on any first two cards, dealer peeks, NO surrender, no resplit.
+HARD totals (no ace counted as 11):
+            |  2  3  4  5  6  7  8  9 10  A
+  hard 4     |  H  H  H  H  H  H  H  H  H  H
+  hard 5     |  H  H  H  H  H  H  H  H  H  H
+  hard 6     |  H  H  H  H  H  H  H  H  H  H
+  hard 7     |  H  H  H  H  H  H  H  H  H  H
+  hard 8     |  H  H  H  H  H  H  H  H  H  H
+  hard 9     |  H  D  D  D  D  H  H  H  H  H
+  hard 10    |  D  D  D  D  D  D  D  D  H  H
+  hard 11    |  D  D  D  D  D  D  D  D  D  H
+  hard 12    |  H  H  S  S  S  H  H  H  H  H
+  hard 13    |  S  S  S  S  S  H  H  H  H  H
+  hard 14    |  S  S  S  S  S  H  H  H  H  H
+  hard 15    |  S  S  S  S  S  H  H  H  H  H
+  hard 16    |  S  S  S  S  S  H  H  H  H  H
+  hard 17    |  S  S  S  S  S  S  S  S  S  S
+SOFT totals (an ace counted as 11; soft 12 is A,A on a split pile, plain total):
+            |  2  3  4  5  6  7  8  9 10  A
+  soft 12   |  H  H  H  H  H  H  H  H  H  H
+  soft 13   |  H  H  H  D  D  H  H  H  H  H
+  soft 14   |  H  H  H  D  D  H  H  H  H  H
+  soft 15   |  H  H  D  D  D  H  H  H  H  H
+  soft 16   |  H  H  D  D  D  H  H  H  H  H
+  soft 17   |  H  D  D  D  D  H  H  H  H  H
+  soft 18   |  S  D  D  D  D  S  S  H  H  H
+  soft 19   |  S  S  S  S  S  S  S  S  S  S
+  soft 20   |  S  S  S  S  S  S  S  S  S  S
+PAIRS (an unsplit two-card pair of the same point value; only these rows can say SPLIT; K,Q is 10,10 and stands):
+            |  2  3  4  5  6  7  8  9 10  A
+  A,A        |  P  P  P  P  P  P  P  P  P  P
+  10,10      |  S  S  S  S  S  S  S  S  S  S
+  9,9        |  P  P  P  P  P  S  P  P  S  S
+  8,8        |  P  P  P  P  P  P  P  P  P  P
+  7,7        |  P  P  P  P  P  P  H  H  H  H
+  6,6        |  P  P  P  P  P  H  H  H  H  H
+  5,5        |  D  D  D  D  D  D  D  D  H  H
+  4,4        |  H  H  H  P  P  H  H  H  H  H
+  3,3        |  P  P  P  P  P  P  H  H  H  H
+  2,2        |  P  P  P  P  P  P  H  H  H  H
+SPLIT PILE 1A or 1B holding a pair again (no resplit): use the HARD or SOFT row of its total (2,2 is hard 4, 8,8 is hard 16, A,A is soft 12), never the PAIRS rows.
+3 OR MORE CARDS (ruling_17a_three_plus_cards_no_double_fallback): a cell that says D shows H instead, except soft 18 which shows S. A cell that says P cannot occur (a pair needs exactly two cards, unsplit).
+EMPTY BOX instead of any cell: total is bust, 21 or blackjack; fewer than 2 cards on the seat or pile; no dealer card or dealer has 2 or more cards; seat 1 disabled; idle page or just after NEXT HAND or NEW SHOE.
+NO-SURRENDER CELLS (ruling_17a_no_surrender_best_other_move): hard 16 vs 9, 10, A and hard 15 vs 10 show H (the chart's late-surrender cells; 15 vs A and 16 vs 8 are H in this chart anyway).
+OTHER CELLS WORTH A SECOND LOOK (peek assumed): hard 10 vs 10 and A, hard 11 vs A (S17) all H; 5,5 is the hard 10 row, never SPLIT; A,7 vs 2 S and vs A H.

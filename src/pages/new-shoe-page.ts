@@ -104,8 +104,8 @@ export function presentNewShoeFragment(
       '<div class="table-container"><div class="table" id="table">',
     )
     .replace(
-      "</div>\n<section id=\"infoBar\"",
-      "</div></div>\n<section id=\"infoBar\"",
+      '</div>\n<div id="advice"',
+      '</div></div>\n<div id="advice"',
     )
     .replace(
       /<div id="combinedChart">[\s\S]*?<\/div>/,

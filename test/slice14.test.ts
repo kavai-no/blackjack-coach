@@ -333,6 +333,7 @@ test("GWT complete_hand_happy: K♠ → K♥, K♠ split on seat 1; NEXT HAND cl
       ["GET", "/views/felt"],
       ["GET", "/views/counts"],
       ["GET", "/views/remaining"],
+      ["GET", "/views/play-advice"],
     ],
   );
   assert.equal("body" in (calls[0] ?? {}), false);

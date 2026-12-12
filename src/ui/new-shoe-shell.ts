@@ -4,6 +4,7 @@ import {
   COUNTS_PATH,
   FELT_PATH,
   OBSERVE_CARD_PATH,
+  PLAY_ADVICE_PATH,
   REMAINING_PATH,
   SET_SUIT_PATH,
   SPLIT_HAND_PATH,
@@ -13,6 +14,7 @@ import {
   type HttpRequest,
   type HttpResponse,
 } from "../http/handle.ts";
+import { renderAdviceBox, shownAdvice } from "./advice-box.ts";
 import {
   freshShoeCountsInfoBar,
   SHOE_DECKS,
@@ -22,6 +24,7 @@ import {
   computeTotal,
   type FeltTable,
 } from "../read/felt-table.ts";
+import { projectPlayAdvice, type PlayAdvice } from "../read/play-advice.ts";
 import {
   freshShoeRemaining,
   type RemainingComposition,
@@ -165,6 +168,7 @@ export function createNewShoeShell(
   let feltNow: FeltTable | null = null;
   let countsNow: CountsInfoBar | null = null;
   let remainingNow: RemainingComposition | null = null;
+  let adviceNow: PlayAdvice = projectPlayAdvice([]);
   let lastDeal: { seat: string; length: number } | null = null;
 
   return {
@@ -211,7 +215,7 @@ export function createNewShoeShell(
       provenance = "observation";
       lastDeal = null;
       rememberViews(felt, counts, remaining);
-      page = renderNewShoe(felt, counts, remaining, uiFocus, disabled);
+      page = renderNewShoe(felt, counts, remaining, uiFocus, disabled, adviceNow);
       return { cancelled: false, post, html: page };
     },
 
@@ -244,7 +248,7 @@ export function createNewShoeShell(
       openSeat = seat;
       focusHasCard = true;
       lastDeal = { seat, length: pileLength(felt, seat) };
-      page = renderNewShoe(felt, counts, remaining, uiFocus, disabled);
+      page = renderNewShoe(felt, counts, remaining, uiFocus, disabled, adviceNow);
       return { rejected: false, post, html: page };
     },
 
@@ -270,7 +274,7 @@ export function createNewShoeShell(
         "remaining",
       );
       rememberViews(felt, counts, remaining);
-      page = renderNewShoe(felt, counts, remaining, uiFocus, disabled);
+      page = renderNewShoe(felt, counts, remaining, uiFocus, disabled, adviceNow);
       return { rejected: false, post, html: page };
     },
 
@@ -300,7 +304,7 @@ export function createNewShoeShell(
       provenance = "manual";
       returnPile = null;
       rememberViews(felt, counts, remaining);
-      page = renderNewShoe(felt, counts, remaining, uiFocus, disabled);
+      page = renderNewShoe(felt, counts, remaining, uiFocus, disabled, adviceNow);
       return { rejected: false, post, html: page };
     },
 
@@ -406,7 +410,7 @@ export function createNewShoeShell(
         provenance = "manual";
       }
       focusHasCard = registered.some((card) => card.seat === openSeat);
-      page = renderNewShoe(felt, counts, remaining, uiFocus, disabled);
+      page = renderNewShoe(felt, counts, remaining, uiFocus, disabled, adviceNow);
       return { rejected: false, post, html: page };
     },
 
@@ -441,7 +445,7 @@ export function createNewShoeShell(
       provenance = "observation";
       lastDeal = null;
       rememberViews(felt, counts, remaining);
-      page = renderNewShoe(felt, counts, remaining, uiFocus, disabled);
+      page = renderNewShoe(felt, counts, remaining, uiFocus, disabled, adviceNow);
       return { rejected: false, post, html: page };
     },
   };
@@ -622,6 +626,10 @@ export function createNewShoeShell(
     feltNow = felt;
     countsNow = counts;
     remainingNow = remaining;
+    adviceNow = view<PlayAdvice>(
+      handle({ method: "GET", path: PLAY_ADVICE_PATH }),
+      "play_advice",
+    );
     splitReady.clear();
     for (const seat of felt.screen.split_ready_seats) splitReady.add(seat);
     splitBases.clear();
@@ -630,7 +638,7 @@ export function createNewShoeShell(
 
   function repaint(): void {
     if (!shoeLive || !feltNow || !countsNow || !remainingNow) return;
-    page = renderNewShoe(feltNow, countsNow, remainingNow, uiFocus, disabled);
+    page = renderNewShoe(feltNow, countsNow, remainingNow, uiFocus, disabled, adviceNow);
   }
 }
 
@@ -712,7 +720,7 @@ function focusBase(focus: string | null): string | null {
 function renderIdle(): string {
   // Idle chart and info bar. freshShoe* is not written to the store.
   return frame(
-    `<div id="table"></div>\n${renderInfo(freshShoeCountsInfoBar())}\n${renderDonut(freshShoeRemaining())}`,
+    `<div id="table"></div>\n${renderAdviceBox({ text: "", word: "" })}\n${renderInfo(freshShoeCountsInfoBar())}\n${renderDonut(freshShoeRemaining())}`,
   );
 }
 
@@ -722,12 +730,14 @@ function renderNewShoe(
   remaining: RemainingComposition,
   focus: string | null,
   disabled: ReadonlySet<string>,
+  advice: PlayAdvice,
 ): string {
   const seats = felt.seat_piles
     .map((pile) => renderSeat(felt, pile, focus, disabled))
     .join("\n");
+  const box = renderAdviceBox(shownAdvice(advice, focus, disabled.has("1")));
   return frame(
-    `<div id="table">\n${seats}\n</div>\n${renderInfo(counts)}\n${renderDonut(remaining)}`,
+    `<div id="table">\n${seats}\n</div>\n${box}\n${renderInfo(counts)}\n${renderDonut(remaining)}`,
   );
 }
 
