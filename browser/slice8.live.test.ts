@@ -117,21 +117,22 @@ test("felt_idle_no_events: idle paint leaves the event history empty", () => {
 });
 
 async function assertFullShoeChart(page: Page): Promise<void> {
-  await page.getByText("P: 0.00%", { exact: true }).waitFor();
-  await page.getByText("D: 8.00", { exact: true }).waitFor();
+  // Issue #48: the old info bar is not rendered. The same strings stay on the spans.
+  assert.equal(((await page.locator("#penetration").textContent()) ?? "").trim(), "P: 0.00%");
+  assert.equal(((await page.locator("#decksLeft").textContent()) ?? "").trim(), "D: 8.00");
   const ra = page.locator("#ra");
-  assert.equal((await ra.innerText()).trim(), "RA: -0.88");
+  assert.equal(((await ra.textContent()) ?? "").trim(), "RA: -0.88");
   assert.equal(await ra.getAttribute("data-value"), "-0.88");
   assert.equal(await ra.getAttribute("class"), "negative");
   assert.equal(
     await ra.evaluate((element) => getComputedStyle(element).color),
     "rgb(239, 68, 68)",
   );
-  await page.getByText("Hi-Lo: 0 / 0.00", { exact: true }).waitFor();
-  await page.getByText("APC: 0.00", { exact: true }).waitFor();
-  await page.getByText("Zen: 0.00", { exact: true }).waitFor();
-  await page.getByText("Omega II: 0.00", { exact: true }).waitFor();
-  await page.getByText("Ace: 0.00", { exact: true }).waitFor();
+  assert.equal(((await page.locator("#hiLo").textContent()) ?? "").trim(), "Hi-Lo: 0 / 0.00");
+  assert.equal(((await page.locator("#apcTC").textContent()) ?? "").trim(), "APC: 0.00");
+  assert.equal(((await page.locator("#zenTC").textContent()) ?? "").trim(), "Zen: 0.00");
+  assert.equal(((await page.locator("#omegaIITC").textContent()) ?? "").trim(), "Omega II: 0.00");
+  assert.equal(((await page.locator("#aceTC").textContent()) ?? "").trim(), "Ace: 0.00");
 
   const labels = page.locator("#combinedChart .rank-label");
   assert.equal(await page.locator("#combinedChart svg .rank-path").count(), 13);
@@ -189,7 +190,7 @@ async function assertEmptyShoe(page: Page): Promise<void> {
   assert.match(ring, /rgb\(0,\s*255,\s*136\)/);
   assert.equal(await page.locator(".seat-round.active").count(), 1);
 
-  await page.getByText("Ace: 0.00", { exact: true }).waitFor();
+  assert.equal(((await page.locator("#aceTC").textContent()) ?? "").trim(), "Ace: 0.00");
 
   await assertFullShoeChart(page);
 }
@@ -335,7 +336,7 @@ test("live Pages entry at /blackjack-coach/ — NEW SHOE, focus return, confirm 
         .evaluate((element) => element.classList.contains("active")),
       false,
     );
-    assert.equal((await cancelled.locator("#ra").innerText()).trim(), "RA: -0.88");
+    assert.equal(((await cancelled.locator("#ra").textContent()) ?? "").trim(), "RA: -0.88");
     assert.equal(await cancelled.locator(".rank-label").count(), 13);
     assert.equal(
       await cancelled.locator("#app").getAttribute("data-screen"),

@@ -268,9 +268,8 @@ for (const how of ["mouse", "touch"] as const) {
     const idleHeight = (await boxChrome()).height;
     const chrome = await boxChrome();
     assert.equal(chrome.background, WHITE);
-    // Issue #45 §4.2: 380px touch is inside max-width 480px (border 4px).
-    // Desktop mouse at 1280 stays 5px.
-    assert.equal(chrome.borderWidth, how === "touch" ? "4px" : "5px");
+    // Issue #48: 3C-3e border is 4px at 1280 as well as at 380.
+    assert.equal(chrome.borderWidth, "4px");
     assert.equal(chrome.borderColor, GOLD);
     await assertChips([]);
     await assertGreen(["1"]);
@@ -485,7 +484,7 @@ for (const how of ["mouse", "touch"] as const) {
     assert.ok(Math.abs(blank - emptyBox) < 2, `blank ${blank} empty ${emptyBox} full ${full}`);
     const chrome = await boxChrome();
     assert.equal(chrome.background, WHITE);
-    assert.equal(chrome.borderWidth, how === "touch" ? "4px" : "5px");
+    assert.equal(chrome.borderWidth, "4px");
     assert.equal(chrome.borderColor, GOLD);
 
     await shoe();
@@ -686,31 +685,22 @@ for (const how of ["mouse", "touch"] as const) {
     for (const seat of ["2", "3", "5", "7"]) await toggle(seat, how);
     const texts = await chips();
     assert.deepEqual(texts, ["1: DOUBLE", "2: STAND", "3: STAND", "5: DOUBLE", "7: SPLIT"]);
-    if (how === "mouse") {
-      const tops = await page.locator("#advice .adv-chip").evaluateAll((nodes) =>
-        nodes.map((node) => node.getBoundingClientRect().top),
-      );
-      assert.ok(Math.max(...tops) - Math.min(...tops) > 8, `tops ${tops.join(",")}`);
-      const grown = (await boxChrome()).height;
-      assert.ok(grown > empty + 8, `grown ${grown} empty ${empty}`);
-    } else {
-      // Issue #45 §4.2 supersedes the 380px wrap: fixed box height, first four
-      // chips, and a grey +N. The five chip texts stay in the DOM.
-      const visible = await page.locator("#advice .adv-chip:visible").evaluateAll((nodes) =>
-        nodes.map((node) => (node.textContent ?? "").trim()),
-      );
-      assert.deepEqual(visible, ["1: DOUBLE", "2: STAND", "3: STAND", "5: DOUBLE"]);
-      assert.equal((await page.locator("#advice .adv-more").innerText()).trim(), "+1");
-      const stayed = (await boxChrome()).height;
-      assert.ok(Math.abs(stayed - empty) < 2, `stayed ${stayed} empty ${empty}`);
-    }
+    // Issue #48: the desktop wrap-and-grow box is retired. Both viewports use
+    // the 3C-3e fixed box: first four chips, grey +N, five texts stay in the DOM.
+    const visible = await page.locator("#advice .adv-chip:visible").evaluateAll((nodes) =>
+      nodes.map((node) => (node.textContent ?? "").trim()),
+    );
+    assert.deepEqual(visible, ["1: DOUBLE", "2: STAND", "3: STAND", "5: DOUBLE"]);
+    assert.equal((await page.locator("#advice .adv-more").innerText()).trim(), "+1");
+    const stayed = (await boxChrome()).height;
+    assert.ok(Math.abs(stayed - empty) < 2, `stayed ${stayed} empty ${empty}`);
     await deal("D", "10");
     await assertChips([]);
     const blank = (await boxChrome()).height;
     assert.ok(Math.abs(blank - empty) < 2, `blank ${blank} empty ${empty}`);
     const chrome = await boxChrome();
     assert.equal(chrome.background, WHITE);
-    assert.equal(chrome.borderWidth, how === "touch" ? "4px" : "5px");
+    assert.equal(chrome.borderWidth, "4px");
     assert.equal(chrome.borderColor, GOLD);
   });
 }

@@ -165,14 +165,14 @@ async function readHistory(page: Page): Promise<LiveEvent[]> {
 
 async function infoBar(page: Page): Promise<Bar> {
   const bar = {
-    p: (await page.locator("#penetration").innerText()).trim(),
-    d: (await page.locator("#decksLeft").innerText()).trim(),
-    ra: (await page.locator("#ra").innerText()).trim(),
-    hilo: (await page.locator("#hiLo").innerText()).trim(),
-    apc: (await page.locator("#apcTC").innerText()).trim(),
-    zen: (await page.locator("#zenTC").innerText()).trim(),
-    omega: (await page.locator("#omegaIITC").innerText()).trim(),
-    ace: (await page.locator("#aceTC").innerText()).trim(),
+    p: ((await page.locator("#penetration").textContent()) ?? "").trim(),
+    d: ((await page.locator("#decksLeft").textContent()) ?? "").trim(),
+    ra: ((await page.locator("#ra").textContent()) ?? "").trim(),
+    hilo: ((await page.locator("#hiLo").textContent()) ?? "").trim(),
+    apc: ((await page.locator("#apcTC").textContent()) ?? "").trim(),
+    zen: ((await page.locator("#zenTC").textContent()) ?? "").trim(),
+    omega: ((await page.locator("#omegaIITC").textContent()) ?? "").trim(),
+    ace: ((await page.locator("#aceTC").textContent()) ?? "").trim(),
   };
   assert.equal(/[+]/.test(Object.values(bar).join(" ")), false);
   for (const value of [bar.p, bar.d, bar.ra, bar.hilo, bar.apc, bar.zen, bar.omega, bar.ace]) {
@@ -221,7 +221,17 @@ async function seatTotal(page: Page, seat: string): Promise<{ text: string; colo
   const label = page.locator(`[data-seat="${seat}"] > .hand-total`);
   return {
     text: (await label.innerText()).trim(),
-    colour: await label.evaluate((element) => getComputedStyle(element).color),
+    colour: await label.evaluate((element) => {
+    const painted = getComputedStyle(element).color;
+    if (painted !== "rgb(238, 238, 238)") throw new Error("hand total painted " + painted);
+    if (!(element instanceof HTMLElement)) throw new Error("hand total node");
+    const probe = element.ownerDocument.createElement("span");
+    probe.style.color = element.style.color;
+    element.ownerDocument.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }),
   };
 }
 

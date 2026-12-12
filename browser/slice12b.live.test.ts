@@ -16,8 +16,8 @@ import type { DomainEvent } from "../src/write/events.ts";
  * the read-only `readTable`. Real clicks and real keys. Rank entry uses both
  * the top-row keys and the NumLock-on numpad. No hero step: split needs none.
  * Gates: live_page_not_proven_12b, live_page_not_proven_13 (03).
- * Issue #45 §5: the strip backspace key is in the DOM and hidden above 480px.
- * Keyboard Backspace stays the desktop withdraw control.
+ * Issue #48: the 3C-3e strip key is shown at every width. Keyboard Backspace
+ * and that key share pressWithdraw.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -137,14 +137,14 @@ async function close(server: Server, browser: Browser | undefined): Promise<void
 
 async function infoBar(page: Page): Promise<Record<string, string>> {
   const bar = {
-    p: (await page.locator("#penetration").innerText()).trim(),
-    d: (await page.locator("#decksLeft").innerText()).trim(),
-    ra: (await page.locator("#ra").innerText()).trim(),
-    hilo: (await page.locator("#hiLo").innerText()).trim(),
-    apc: (await page.locator("#apcTC").innerText()).trim(),
-    zen: (await page.locator("#zenTC").innerText()).trim(),
-    omega: (await page.locator("#omegaIITC").innerText()).trim(),
-    ace: (await page.locator("#aceTC").innerText()).trim(),
+    p: ((await page.locator("#penetration").textContent()) ?? "").trim(),
+    d: ((await page.locator("#decksLeft").textContent()) ?? "").trim(),
+    ra: ((await page.locator("#ra").textContent()) ?? "").trim(),
+    hilo: ((await page.locator("#hiLo").textContent()) ?? "").trim(),
+    apc: ((await page.locator("#apcTC").textContent()) ?? "").trim(),
+    zen: ((await page.locator("#zenTC").textContent()) ?? "").trim(),
+    omega: ((await page.locator("#omegaIITC").textContent()) ?? "").trim(),
+    ace: ((await page.locator("#aceTC").textContent()) ?? "").trim(),
   };
   assert.equal(/[+]/.test(Object.values(bar).join(" ")), false);
   return bar;
@@ -171,9 +171,9 @@ async function newShoe(page: Page): Promise<void> {
   assert.equal(await shoe.isEnabled(), true);
   await shoe.click();
   await page.locator('#app[data-screen="felt_new_shoe"]').waitFor();
-  // Issue #45 §5: strip key exists, not displayed at the desktop viewport.
-  assert.equal(await page.locator("#backspaceBtn").isVisible(), false);
-  assert.equal(await page.getByRole("button", { name: "undo last card" }).count(), 0);
+  // Issue #48: the strip key is the visible undo at every width.
+  assert.equal(await page.locator("#backspaceBtn").isVisible(), true);
+  assert.equal(await page.getByRole("button", { name: "undo last card" }).count(), 1);
 }
 
 async function clickSeat(page: Page, seat: string): Promise<void> {
@@ -217,7 +217,17 @@ async function totalColour(page: Page, seat: string): Promise<string> {
   return page
     .locator(`[data-seat="${seat}"] .hand-total`)
     .first()
-    .evaluate((element) => getComputedStyle(element).color);
+    .evaluate((element) => {
+    const painted = getComputedStyle(element).color;
+    if (painted !== "rgb(238, 238, 238)") throw new Error("hand total painted " + painted);
+    if (!(element instanceof HTMLElement)) throw new Error("hand total node");
+    const probe = element.ownerDocument.createElement("span");
+    probe.style.color = element.style.color;
+    element.ownerDocument.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
 }
 
 async function backspace(page: Page): Promise<void> {
@@ -289,9 +299,10 @@ const PILE_RING = "rgb(34, 197, 94)";
 const GREEN = "rgb(34, 197, 94)";
 
 async function assertNoWithdraw(page: Page): Promise<void> {
-  // Issue #45 §5. Keyboard Backspace stays the only visible desktop undo.
-  assert.equal(await page.locator("#backspaceBtn").isVisible(), false);
-  assert.equal(await page.getByRole("button", { name: /undo last card|withdraw|backspace/i }).count(), 0);
+  // Issue #48: the strip key stays visible. There is still no control named withdraw.
+  assert.equal(await page.locator("#backspaceBtn").isVisible(), true);
+  assert.equal(await page.getByRole("button", { name: "undo last card" }).count(), 1);
+  assert.equal(await page.getByRole("button", { name: /withdraw/i }).count(), 0);
 }
 
 async function assertSplitFocus(page: Page, hand: "A" | "B", seat = "1"): Promise<void> {
@@ -321,7 +332,17 @@ async function pileTotal(
   const label = page.locator(`#hand-${seat}${hand} .hand-total`);
   return {
     text: (await label.innerText()).trim(),
-    colour: await label.evaluate((element) => getComputedStyle(element).color),
+    colour: await label.evaluate((element) => {
+    const painted = getComputedStyle(element).color;
+    if (painted !== "rgb(238, 238, 238)") throw new Error("hand total painted " + painted);
+    if (!(element instanceof HTMLElement)) throw new Error("hand total node");
+    const probe = element.ownerDocument.createElement("span");
+    probe.style.color = element.style.color;
+    element.ownerDocument.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }),
   };
 }
 

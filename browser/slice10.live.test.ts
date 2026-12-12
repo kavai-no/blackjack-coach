@@ -168,7 +168,17 @@ async function assertDealtKing(page: Page): Promise<void> {
   assert.equal(await total.count(), 1);
   assert.equal((await total.innerText()).trim(), "Total: 10");
   assert.equal(
-    await total.evaluate((element) => getComputedStyle(element).color),
+    await total.evaluate((element) => {
+    const painted = getComputedStyle(element).color;
+    if (painted !== "rgb(238, 238, 238)") throw new Error("hand total painted " + painted);
+    if (!(element instanceof HTMLElement)) throw new Error("hand total node");
+    const probe = element.ownerDocument.createElement("span");
+    probe.style.color = element.style.color;
+    element.ownerDocument.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }),
     "rgb(255, 212, 63)",
   );
   for (const seat of SEATS) {
@@ -185,20 +195,20 @@ async function assertDealtKing(page: Page): Promise<void> {
     /rgb\(0,\s*255,\s*136\)/,
   );
 
-  assert.equal((await page.locator("#penetration").innerText()).trim(), "P: 0.24%");
-  assert.equal((await page.locator("#decksLeft").innerText()).trim(), "D: 7.98");
-  assert.equal((await page.locator("#ra").innerText()).trim(), "RA: -0.87");
-  assert.equal((await page.locator("#hiLo").innerText()).trim(), "Hi-Lo: -1 / -0.13");
-  assert.equal((await page.locator("#apcTC").innerText()).trim(), "APC: -0.38");
-  assert.equal((await page.locator("#zenTC").innerText()).trim(), "Zen: -0.25");
-  assert.equal((await page.locator("#omegaIITC").innerText()).trim(), "Omega II: -0.25");
-  assert.equal((await page.locator("#aceTC").innerText()).trim(), "Ace: 0.01");
+  assert.equal(((await page.locator("#penetration").textContent()) ?? "").trim(), "P: 0.24%");
+  assert.equal(((await page.locator("#decksLeft").textContent()) ?? "").trim(), "D: 7.98");
+  assert.equal(((await page.locator("#ra").textContent()) ?? "").trim(), "RA: -0.87");
+  assert.equal(((await page.locator("#hiLo").textContent()) ?? "").trim(), "Hi-Lo: -1 / -0.13");
+  assert.equal(((await page.locator("#apcTC").textContent()) ?? "").trim(), "APC: -0.38");
+  assert.equal(((await page.locator("#zenTC").textContent()) ?? "").trim(), "Zen: -0.25");
+  assert.equal(((await page.locator("#omegaIITC").textContent()) ?? "").trim(), "Omega II: -0.25");
+  assert.equal(((await page.locator("#aceTC").textContent()) ?? "").trim(), "Ace: 0.01");
   for (const text of [
-    await page.locator("#hiLo").innerText(),
-    await page.locator("#apcTC").innerText(),
-    await page.locator("#zenTC").innerText(),
-    await page.locator("#omegaIITC").innerText(),
-    await page.locator("#aceTC").innerText(),
+    (await page.locator("#hiLo").textContent()) ?? "",
+    (await page.locator("#apcTC").textContent()) ?? "",
+    (await page.locator("#zenTC").textContent()) ?? "",
+    (await page.locator("#omegaIITC").textContent()) ?? "",
+    (await page.locator("#aceTC").textContent()) ?? "",
   ]) {
     assert.equal(text.includes("+"), false, text);
   }
@@ -243,26 +253,26 @@ async function assertFreshShoe(page: Page): Promise<void> {
     /rgb\(0,\s*255,\s*136\)/,
   );
 
-  assert.equal((await page.locator("#penetration").innerText()).trim(), "P: 0.00%");
-  assert.equal((await page.locator("#decksLeft").innerText()).trim(), "D: 8.00");
+  assert.equal(((await page.locator("#penetration").textContent()) ?? "").trim(), "P: 0.00%");
+  assert.equal(((await page.locator("#decksLeft").textContent()) ?? "").trim(), "D: 8.00");
   const ra = page.locator("#ra");
-  assert.equal((await ra.innerText()).trim(), "RA: -0.88");
+  assert.equal(((await ra.textContent()) ?? "").trim(), "RA: -0.88");
   assert.equal(await ra.getAttribute("class"), "negative");
   assert.equal(
     await ra.evaluate((element) => getComputedStyle(element).color),
     "rgb(239, 68, 68)",
   );
-  assert.equal((await page.locator("#hiLo").innerText()).trim(), "Hi-Lo: 0 / 0.00");
-  assert.equal((await page.locator("#apcTC").innerText()).trim(), "APC: 0.00");
-  assert.equal((await page.locator("#zenTC").innerText()).trim(), "Zen: 0.00");
-  assert.equal((await page.locator("#omegaIITC").innerText()).trim(), "Omega II: 0.00");
-  assert.equal((await page.locator("#aceTC").innerText()).trim(), "Ace: 0.00");
+  assert.equal(((await page.locator("#hiLo").textContent()) ?? "").trim(), "Hi-Lo: 0 / 0.00");
+  assert.equal(((await page.locator("#apcTC").textContent()) ?? "").trim(), "APC: 0.00");
+  assert.equal(((await page.locator("#zenTC").textContent()) ?? "").trim(), "Zen: 0.00");
+  assert.equal(((await page.locator("#omegaIITC").textContent()) ?? "").trim(), "Omega II: 0.00");
+  assert.equal(((await page.locator("#aceTC").textContent()) ?? "").trim(), "Ace: 0.00");
   for (const text of [
-    await page.locator("#hiLo").innerText(),
-    await page.locator("#apcTC").innerText(),
-    await page.locator("#zenTC").innerText(),
-    await page.locator("#omegaIITC").innerText(),
-    await page.locator("#aceTC").innerText(),
+    (await page.locator("#hiLo").textContent()) ?? "",
+    (await page.locator("#apcTC").textContent()) ?? "",
+    (await page.locator("#zenTC").textContent()) ?? "",
+    (await page.locator("#omegaIITC").textContent()) ?? "",
+    (await page.locator("#aceTC").textContent()) ?? "",
   ]) {
     assert.equal(text.includes("+"), false, text);
   }
@@ -331,7 +341,7 @@ test("start_shoe_mid_shoe_no_split: accept NEW SHOE clears the king and appends 
     assert.equal(await shoe.isVisible(), true);
     assert.equal(await shoe.isEnabled(), true);
     await shoe.click();
-    await page.getByText("Hi-Lo: 0 / 0.00", { exact: true }).waitFor();
+    await page.waitForFunction(() => (document.querySelector("#hiLo")?.textContent ?? "").includes("Hi-Lo: 0 / 0.00"));
     await assertFreshShoe(page);
 
     const after = await readHistory(page);

@@ -236,14 +236,14 @@ async function readHistory(page: Page): Promise<LiveEvent[]> {
 
 async function infoBar(page: Page): Promise<Record<string, string>> {
   const bar = {
-    p: (await page.locator("#penetration").innerText()).trim(),
-    d: (await page.locator("#decksLeft").innerText()).trim(),
-    ra: (await page.locator("#ra").innerText()).trim(),
-    hilo: (await page.locator("#hiLo").innerText()).trim(),
-    apc: (await page.locator("#apcTC").innerText()).trim(),
-    zen: (await page.locator("#zenTC").innerText()).trim(),
-    omega: (await page.locator("#omegaIITC").innerText()).trim(),
-    ace: (await page.locator("#aceTC").innerText()).trim(),
+    p: ((await page.locator("#penetration").textContent()) ?? "").trim(),
+    d: ((await page.locator("#decksLeft").textContent()) ?? "").trim(),
+    ra: ((await page.locator("#ra").textContent()) ?? "").trim(),
+    hilo: ((await page.locator("#hiLo").textContent()) ?? "").trim(),
+    apc: ((await page.locator("#apcTC").textContent()) ?? "").trim(),
+    zen: ((await page.locator("#zenTC").textContent()) ?? "").trim(),
+    omega: ((await page.locator("#omegaIITC").textContent()) ?? "").trim(),
+    ace: ((await page.locator("#aceTC").textContent()) ?? "").trim(),
   };
   assert.equal(/[+]/.test(Object.values(bar).join(" ")), false);
   for (const value of [bar.p, bar.d, bar.ra, bar.hilo, bar.apc, bar.zen, bar.omega, bar.ace]) {
@@ -286,7 +286,17 @@ async function pileText(page: Page, seat: string, hand: "A" | "B"): Promise<{ te
   const label = page.locator(`#hand-${seat}${hand} .hand-total`);
   return {
     text: (await label.innerText()).trim(),
-    colour: await label.evaluate((element) => getComputedStyle(element).color),
+    colour: await label.evaluate((element) => {
+    const painted = getComputedStyle(element).color;
+    if (painted !== "rgb(238, 238, 238)") throw new Error("hand total painted " + painted);
+    if (!(element instanceof HTMLElement)) throw new Error("hand total node");
+    const probe = element.ownerDocument.createElement("span");
+    probe.style.color = element.style.color;
+    element.ownerDocument.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }),
   };
 }
 
@@ -294,7 +304,17 @@ async function seatTotal(page: Page, seat: string): Promise<{ text: string; colo
   const label = page.locator(`[data-seat="${seat}"] > .hand-total`);
   return {
     text: (await label.innerText()).trim(),
-    colour: await label.evaluate((element) => getComputedStyle(element).color),
+    colour: await label.evaluate((element) => {
+    const painted = getComputedStyle(element).color;
+    if (painted !== "rgb(238, 238, 238)") throw new Error("hand total painted " + painted);
+    if (!(element instanceof HTMLElement)) throw new Error("hand total node");
+    const probe = element.ownerDocument.createElement("span");
+    probe.style.color = element.style.color;
+    element.ownerDocument.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }),
   };
 }
 
@@ -718,7 +738,8 @@ test("keyboard_split_arrows_follow_screen_position", async () => {
   };
   const a = await box("A");
   const b = await box("B");
-  assert.ok(a.x > b.x, `A ${a.x} should sit right of B ${b.x}`);
+  // Issue #48 paints A left of B. Arrow order is unchanged from 88581ac.
+  assert.ok(a.x < b.x, `A ${a.x} should sit left of B ${b.x}`);
   await page.keyboard.press("ArrowLeft");
   await assertPile(page, "1", "B");
   await page.keyboard.press("ArrowRight");
@@ -1040,23 +1061,14 @@ test("keyboard_split_layout_flip_observable", async () => {
   const a = await hands.nth(0).boundingBox();
   const b = await hands.nth(1).boundingBox();
   if (!a || !b) throw new Error("split boxes missing");
-  assert.ok(a.x > b.x, `A ${a.x} should sit right of B ${b.x}`);
-  const overlap = b.x + b.width - a.x;
-  assert.ok(Math.abs(overlap - 9) <= 1, `overlap ${overlap}`);
-  assert.notEqual(Math.round(overlap), 11);
+  // Issue #48: 3C-3e paints A then B left to right (no row-reverse, no -11px overlap).
+  // Arrow focus stays the 88581ac order (ArrowLeft from A lands on B). That is
+  // input parity, not a pixel walk, and is covered by keyboard_split_arrows_follow_screen_position.
+  assert.ok(a.x < b.x, `A ${a.x} should sit left of B ${b.x}`);
+  assert.ok(Math.abs(a.x + a.width - b.x) <= 1, `gap ${a.x + a.width - b.x}`);
+  assert.ok(Math.abs(a.width - 28) <= 1 && Math.abs(b.width - 28) <= 1, `${a.width} ${b.width}`);
   const margin = await hands.nth(1).evaluate((element) => getComputedStyle(element).marginRight);
-  assert.equal(margin, "-11px");
-  const top = await page.evaluate(() => {
-    const boxes = [...document.querySelectorAll("#split-1 .split-hand")].map((hand) => hand.getBoundingClientRect());
-    const right = boxes[0];
-    const left = boxes[1];
-    if (!right || !left) return "";
-    const x = right.left + 2;
-    const y = right.top + right.height / 2;
-    const hit = document.elementFromPoint(x, y);
-    return hit?.closest(".split-hand")?.querySelector(".split-label")?.textContent?.trim() ?? "";
-  });
-  assert.equal(top, "B");
+  assert.equal(margin, "0px");
 });
 
 test("keyboard_split_arrowleft_from_a_to_b_or_next_seat", async () => {
