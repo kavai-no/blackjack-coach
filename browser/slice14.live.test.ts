@@ -468,7 +468,7 @@ test("felt_next_hand: NEXT HAND clears split A/B and keeps the shoe", async () =
     assert.deepEqual(await rankCounts(page), capturedRanks);
     assert.deepEqual(await suitTips(page), capturedSuits);
 
-    // Issue #48: 3C-3e player faces are 28×38 and overlap by 30px, still a column.
+    // Issue #50: 3C-3e player faces are 28×38 and step 20px, still a column.
     await clickSeat(page, "1");
     await page.locator('#cardsGrid button[data-rank="5"]').click();
     await page.locator("#hand-1 .mini").first().waitFor();
@@ -498,9 +498,9 @@ test("felt_next_hand: NEXT HAND clears split A/B and keeps the shoe", async () =
     assert.ok(
       Math.abs(firstBox.x + firstBox.width / 2 - (handBox.x + handBox.width / 2)) <= 1,
     );
-    // Stacked, not side by side. Issue #48 overlap is margin 0 0 -30px on a 28×38 face.
+    // Stacked, not side by side. Issue #50 steps 20px: margin 0 0 -18px on a 28×38 face.
     assert.equal(secondBox.x, firstBox.x);
-    assert.equal(Math.round(secondBox.y - firstBox.y), Math.round(firstBox.height - 30));
+    assert.equal(Math.round(secondBox.y - firstBox.y), Math.round(firstBox.height - 18));
     assert.equal(Math.round(firstBox.width), 28);
     assert.equal(Math.round(firstBox.height), 38);
   } finally {

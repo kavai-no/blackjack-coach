@@ -159,16 +159,18 @@ async function assertClearOf(part: Locator, cover: Locator): Promise<void> {
   const coverBox = await cover.boundingBox();
   assert.ok(partBox);
   assert.ok(coverBox);
-  // Issue #48: 3C-3e stacks player faces at margin 0 0 -30px on a 28×38 card.
-  // An 8px sliver stays above the next face. The corner glyph may run into
-  // that overlap; its top stays in the sliver, and the two faces share x.
-  assert.ok(partBox.y < coverBox.y, `corner ${partBox.y} vs card ${coverBox.y}`);
+  // Issue #50: player faces step 20px (margin 0 0 -18px on a 28×38 card)
+  // so the top-left rank and the top-right suit sit fully above the next face.
+  assert.ok(
+    partBox.y + partBox.height <= coverBox.y,
+    `glyph bottom ${partBox.y + partBox.height} vs card ${coverBox.y}`,
+  );
   const cardBox = await part.locator("xpath=ancestor::*[contains(@class,'mini')][1]").boundingBox();
   assert.ok(cardBox);
   assert.equal(Math.round(cardBox.width), 28);
   assert.equal(Math.round(cardBox.height), 38);
   assert.equal(Math.round(coverBox.x), Math.round(cardBox.x));
-  assert.equal(Math.round(coverBox.y - cardBox.y), Math.round(cardBox.height - 30));
+  assert.equal(Math.round(coverBox.y - cardBox.y), Math.round(cardBox.height - 18));
 }
 
 async function infoBar(page: Page): Promise<Record<string, string>> {

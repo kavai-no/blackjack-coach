@@ -380,12 +380,14 @@ html, body {
   width: 56px;
   left: calc(30px + (100% - 60px) * var(--i) / 6 - 28px);
   top: calc(var(--m-y-edge) + var(--m-sag) * var(--arc));
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  display: grid;
+  grid-template-columns: 1fr;
+  justify-items: center;
   gap: 0;
 }
 .seat:not([data-seat="D"]) .seat-round {
+  grid-row: 1;
+  grid-column: 1;
   width: var(--m-seat);
   height: var(--m-seat);
   flex: none;
@@ -398,6 +400,20 @@ html, body {
   color: #eee !important;
   text-align: center;
 }
+/* Issue #50: unsplit total only. Split piles keep .split-hand .hand-total. */
+.seat:not([data-seat="D"]) > .hand-total {
+  grid-row: 1;
+  grid-column: 1;
+  align-self: end;
+  z-index: 2;
+  font-size: 10px;
+  height: 12px;
+  line-height: 12px;
+  background: rgba(13, 17, 23, 0.75);
+  border-radius: 4px;
+  padding: 0 2px;
+  pointer-events: none;
+}
 .seat:not([data-seat="D"]) .hand {
   display: flex;
   flex-direction: column;
@@ -406,23 +422,25 @@ html, body {
   min-height: 0;
   padding: 0;
   overflow: hidden;
-  max-height: calc(100dvh - var(--m-advice-band) - var(--m-keypad) - var(--m-y-edge) - var(--m-sag) * var(--arc) - var(--m-seat) - 14px);
+}
+.seat:not([data-seat="D"]) > .hand {
+  max-height: calc(100dvh - var(--m-advice-band) - var(--m-keypad) - var(--m-y-edge) - var(--m-sag) * var(--arc) - var(--m-seat));
 }
 .seat:not([data-seat="D"]) .mini {
   width: 28px;
   height: 38px;
-  margin: 0 0 -30px 0;
+  margin: 0 0 -18px 0;
 }
 .seat:not([data-seat="D"]) .mini:last-child { margin-bottom: 0; }
 .seat:not([data-seat="D"]) .split-btn {
-  position: absolute;
-  top: calc(var(--m-seat) + 14px);
-  left: 50%;
-  transform: translateX(-50%);
+  position: static;
+  transform: none;
+  top: auto;
+  left: auto;
   height: 44px;
   min-width: 44px;
   width: auto;
-  margin: 0;
+  margin: 2px 0 0 0;
   padding: 0 8px;
   border-radius: 8px;
   background: #ea580c;
