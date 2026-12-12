@@ -1,48 +1,57 @@
-import type { AdviceWord, PlayAdvice, PlayAdviceEntry } from "../read/play-advice.ts";
+import type { AdviceWord, PlayAdviceEntry } from "../read/play-advice.ts";
 
-export type AdviceDisplay = {
+export type AdviceChip = {
   text: string;
-  word: AdviceWord;
+  word: Exclude<AdviceWord, "">;
 };
 
+const PLAYERS = ["1", "2", "3", "4", "5", "6", "7"];
+
 /**
- * Screen pick. Not part of the view.
- * Seat 1 disabled and, only while seat 1 is split, the ring, are UI-only.
+ * UI selector. Not a view and not an event.
+ * Inputs: play_advice_seats entries, marked seats M, disabled seats D, focus F.
+ * F does not change the box (R8). The label rule follows how many seats are
+ * marked, not how many chips are shown.
  */
-export function shownAdvice(
-  view: PlayAdvice,
-  focus: string | null,
-  seat1Disabled: boolean,
-): AdviceDisplay {
-  if (seat1Disabled) return { text: "", word: "" };
-  const entry = pickEntry(view, focus);
-  if (entry.advice === "") return { text: "", word: "" };
-  const suffix = entry.pile === "A" ? " A" : entry.pile === "B" ? " B" : "";
-  return { text: `${entry.advice}${suffix}`, word: entry.advice };
-}
-
-export function renderAdviceBox(display: AdviceDisplay): string {
-  if (!display.word) return `<div id="advice"></div>`;
-  return `<div id="advice" class="adv-${display.word.toLowerCase()}">${display.text}</div>`;
-}
-
-function pickEntry(view: PlayAdvice, focus: string | null): PlayAdviceEntry {
-  const unsplit = view.entries.find((entry) => entry.pile === "none");
-  const piles = view.entries.filter((entry) => entry.pile !== "none");
-  if (unsplit && piles.length > 0) {
-    throw new Error("play_advice mixed unsplit and split entries");
+export function selectAdviceChips(
+  entries: readonly PlayAdviceEntry[],
+  marked: ReadonlySet<string>,
+  disabled: ReadonlySet<string>,
+  focus: string | null = null,
+): AdviceChip[] {
+  void focus;
+  const marks = PLAYERS.filter((seat) => marked.has(seat));
+  if (marks.length === 0) return [];
+  if (marks.length === 1) {
+    const seat = marks[0] ?? "";
+    if (disabled.has(seat)) return [];
+    const mine = entries.filter((entry) => entry.seat === seat);
+    const split = mine.some((entry) => entry.pile !== "none");
+    if (!split) {
+      const hit = mine.find((entry) => entry.pile === "none" && entry.advice !== "");
+      return hit && hit.advice !== "" ? [{ text: hit.advice, word: hit.advice }] : [];
+    }
+    const chips: AdviceChip[] = [];
+    for (const pile of ["A", "B"] as const) {
+      const hit = mine.find((entry) => entry.pile === pile && entry.advice !== "");
+      if (hit && hit.advice !== "") chips.push({ text: `${hit.advice} ${pile}`, word: hit.advice });
+    }
+    return chips;
   }
-  if (unsplit) return unsplit;
-  const pileA = view.entries.find((entry) => entry.pile === "A");
-  const pileB = view.entries.find((entry) => entry.pile === "B");
-  if (!pileA || !pileB) throw new Error("play_advice split entries missing");
-  if (focus === "1A") return pileA;
-  if (focus === "1B") return pileB;
-  return later(pileA, pileB);
+  const chips: AdviceChip[] = [];
+  for (const entry of entries) {
+    if (entry.advice === "") continue;
+    if (!marked.has(entry.seat) || disabled.has(entry.seat)) continue;
+    const label = entry.pile === "none" ? entry.seat : `${entry.seat}${entry.pile}`;
+    chips.push({ text: `${label}: ${entry.advice}`, word: entry.advice });
+  }
+  return chips;
 }
 
-function later(pileA: PlayAdviceEntry, pileB: PlayAdviceEntry): PlayAdviceEntry {
-  if (pileA.last_card_seq === null) return pileB.last_card_seq === null ? pileA : pileB;
-  if (pileB.last_card_seq === null) return pileA;
-  return pileA.last_card_seq >= pileB.last_card_seq ? pileA : pileB;
+export function renderAdviceBox(chips: readonly AdviceChip[]): string {
+  if (chips.length === 0) return `<div id="advice"></div>`;
+  const body = chips
+    .map((chip) => `<span class="adv-chip adv-${chip.word.toLowerCase()}">${chip.text}</span>`)
+    .join("");
+  return `<div id="advice">${body}</div>`;
 }

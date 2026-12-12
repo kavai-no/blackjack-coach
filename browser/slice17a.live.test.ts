@@ -153,7 +153,19 @@ function rankKey(rank: string, path: Path): string {
 }
 
 async function adviceText(page: Page): Promise<string> {
-  return (await page.locator("#advice").innerText()).replace(/\s+/g, " ").trim();
+  // Chromium innerText omits the CSS middot. Read chip text and the
+  // specified `.adv-chip + .adv-chip::before` content so the join is the box.
+  return page.locator("#advice").evaluate((element) => {
+    const chips = [...element.querySelectorAll(".adv-chip")];
+    if (chips.length === 0) return (element.textContent ?? "").replace(/\s+/g, " ").trim();
+    return chips
+      .map((chip, index) => {
+        const raw = getComputedStyle(chip, "::before").content;
+        const dot = index > 0 && raw !== "none" ? raw.replace(/^['"]|['"]$/g, "") : "";
+        return dot + (chip.textContent ?? "").trim();
+      })
+      .join("");
+  });
 }
 
 async function assertAdvice(page: Page, text: string): Promise<void> {
@@ -325,7 +337,8 @@ const SCENARIOS: { name: string; text: string; run: (path: Path) => Promise<void
       await split(page);
       await pressRank(page, "3", path);
       await assertPile(page, "B");
-      await assertAdvice(page, "");
+      // 17b R8: the pile with a word stays on the box when the ring is on the other pile.
+      await assertAdvice(page, "DOUBLE A");
       await page.keyboard.press("ArrowRight");
       await assertPile(page, "A");
     },
@@ -396,12 +409,12 @@ const SCENARIOS: { name: string; text: string; run: (path: Path) => Promise<void
   },
   {
     name: "advice_both_piles_non_null_latest_card_has_highest_seq",
-    text: "DOUBLE B",
+    text: "DOUBLE A·DOUBLE B",
     run: async (path) => {
       await pair88(path);
       await split(page);
       await pressRank(page, "3", path);
-      await assertAdvice(page, "");
+      await assertAdvice(page, "DOUBLE A");
       await pressRank(page, "2", path);
     },
   },
@@ -583,22 +596,24 @@ test("ring moves do not change an unsplit seat 1 word", async () => {
   await assertAdvice(page, "DOUBLE");
 });
 
-test("split ring pick, flip case, and auto-advance blank", async () => {
+test("split lists both piles; the ring does not pick one", async () => {
+  // 17b R8 replaces the 17a ring pick. One marked seat (the default, seat 1)
+  // shows every pile that has a word, A before B.
   await shoe();
   await pair88("top");
   await split(page);
   await pressRank(page, "3", "top");
   await assertPile(page, "B");
-  await assertAdvice(page, "");
+  await assertAdvice(page, "DOUBLE A");
   await page.keyboard.press("ArrowRight");
   await assertPile(page, "A");
   await assertAdvice(page, "DOUBLE A");
   await page.keyboard.press("ArrowLeft");
   await assertPile(page, "B");
   await pressRank(page, "2", "top");
-  await assertAdvice(page, "DOUBLE B");
+  await assertAdvice(page, "DOUBLE A·DOUBLE B");
   await clickSeat(page, "D");
-  await assertAdvice(page, "DOUBLE B");
+  await assertAdvice(page, "DOUBLE A·DOUBLE B");
 
   await page.getByRole("button", { name: "NEXT HAND" }).click();
   await pair88("top");
@@ -610,9 +625,9 @@ test("split ring pick, flip case, and auto-advance blank", async () => {
   await assertPile(page, "A");
   await pressRank(page, "2", "top");
   await assertPile(page, "B");
-  await assertAdvice(page, "DOUBLE B");
+  await assertAdvice(page, "DOUBLE A·DOUBLE B");
   await clickSeat(page, "2");
-  await assertAdvice(page, "DOUBLE A");
+  await assertAdvice(page, "DOUBLE A·DOUBLE B");
 });
 
 test("seat 1 disabled blanks the box; other seats do not", async () => {
@@ -677,11 +692,13 @@ test("word colours, gold border, empty box height, and no waiting text", async (
     await item.deal();
     await assertAdvice(page, item.word);
     const style = await boxStyle(page);
-    assert.equal(style.color, WORD_COLOUR[item.word], item.word);
+    assert.equal(style.color, "rgb(0, 0, 0)", item.word);
     assert.equal(style.background, WHITE);
     assert.equal(style.borderWidth, "5px");
     assert.equal(style.borderColor, GOLD);
-    assert.equal(style.className, `adv-${item.word.toLowerCase()}`);
+    // 17b: the word colour sits on the chip, not on the box.
+    assert.equal(style.chipClass, `adv-chip adv-${item.word.toLowerCase()}`);
+    assert.equal(style.chipColor, WORD_COLOUR[item.word], item.word);
     const height = await page.locator("#advice").evaluate((element) => element.getBoundingClientRect().height);
     assert.ok(Math.abs(height - emptyHeight) < 1, `${item.word} ${height} vs empty ${emptyHeight}`);
   }
@@ -704,7 +721,7 @@ test("mobile viewport shows the same word and box", async () => {
     await assertAdvice(page, "DOUBLE");
     assert.equal(await page.locator("#advice").isVisible(), true);
     const style = await boxStyle(page);
-    assert.equal(style.color, WORD_COLOUR.DOUBLE);
+    assert.equal(style.chipColor, WORD_COLOUR.DOUBLE);
     assert.equal(style.background, WHITE);
     assert.equal(style.borderWidth, "5px");
     assert.equal(style.borderColor, GOLD);
@@ -719,15 +736,21 @@ async function boxStyle(page: Page): Promise<{
   borderWidth: string;
   borderColor: string;
   className: string;
+  chipClass: string;
+  chipColor: string;
 }> {
   return page.locator("#advice").evaluate((element) => {
     const style = getComputedStyle(element);
+    const chip = element.querySelector(".adv-chip");
+    const chipStyle = chip ? getComputedStyle(chip) : null;
     return {
       color: style.color,
       background: style.backgroundColor,
       borderWidth: style.borderTopWidth,
       borderColor: style.borderTopColor,
       className: element.className,
+      chipClass: chip?.className ?? "",
+      chipColor: chipStyle?.color ?? "",
     };
   });
 }

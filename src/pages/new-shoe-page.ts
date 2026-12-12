@@ -53,9 +53,11 @@ type BoundNode = {
   hidden?: boolean;
   textContent: string | null;
   getAttribute(name: string): string | null;
+  querySelector?(selector: string): BoundNode | null;
   addEventListener(
     type: string,
-    listener: (event?: { preventDefault?: () => void }) => void,
+    listener: (event?: { preventDefault?: () => void; timeStamp?: number; detail?: number }) => void,
+    options?: { passive?: boolean },
   ): void;
 };
 
@@ -74,13 +76,17 @@ type PageDocument = {
   ): void;
 };
 
-/** Seats exist before any shoe. Hero class only. Focus ring waits for a click or NEW SHOE. */
-function idleSeatChrome(focus: string | null, disabled: ReadonlySet<string>): string {
+/** Seats exist before any shoe. Playing marks are UI only (default seat 1). Focus ring waits for a click or NEW SHOE. */
+function idleSeatChrome(
+  focus: string | null,
+  disabled: ReadonlySet<string>,
+  playing: ReadonlySet<string>,
+): string {
   return IDLE_SEATS.map((seat) => {
     const classes = ["seat-round"];
     if (disabled.has(seat)) classes.push("disabled");
     if (seat === focus) classes.push("active");
-    if (seat === "1") classes.push("your-seat");
+    if (playing.has(seat)) classes.push("your-seat");
     return `<section class="seat" data-seat="${seat}"><div class="${classes.join(" ")}">${seat}</div><div class="hand" id="hand-${seat}"></div></section>`;
   }).join("");
 }
@@ -93,6 +99,7 @@ export function presentNewShoeFragment(
   fragment: string,
   focus: string | null = null,
   disabled: ReadonlySet<string> = new Set(),
+  playing: ReadonlySet<string> = new Set(["1"]),
 ): string {
   return fragment
     .replace(
@@ -114,7 +121,7 @@ export function presentNewShoeFragment(
     )
     .replace(
       '<div class="table" id="table"></div>',
-      `<div class="table" id="table">${idleSeatChrome(focus, disabled)}</div>`,
+      `<div class="table" id="table">${idleSeatChrome(focus, disabled, playing)}</div>`,
     );
 }
 
@@ -144,6 +151,7 @@ export function mountNewShoePage(
       shell.html(),
       shell.focusKey(),
       new Set(shell.disabledSeats()),
+      new Set(shell.playingSeats()),
     );
     root.querySelector("#shuffleBtn")?.addEventListener("click", () => {
       const result = shell.pressNewShoe();
@@ -301,7 +309,7 @@ function bindSuitPad(root: AppRoot, shell: NewShoeShell, paint: () => void): voi
   }
 }
 
-/** Focus ring is UI chrome. A header click tells the shell the withdraw pile. Right-click toggles the seat and does not move focus. */
+/** Focus ring is UI chrome. A header click tells the shell the withdraw pile. Right-click toggles the seat and does not move focus. Double-click toggles the playing-seat mark. */
 function bindFocus(root: AppRoot, shell: NewShoeShell, paint: () => void): void {
   const rounds = Array.from(root.querySelectorAll(".seat-round"));
   const seats = IDLE_SEATS;
@@ -309,13 +317,36 @@ function bindFocus(root: AppRoot, shell: NewShoeShell, paint: () => void): void 
     const round = rounds[index];
     const seat = seats[index];
     if (!round || !seat) continue;
-    round.addEventListener("click", () => {
-      shell.pressSeat(seat);
+    round.addEventListener("click", (event) => {
+      // A paint replaces the header, so the browser's dblclick never lands
+      // on the same node. The second click still arrives with detail >= 2
+      // (a third quick click is detail 3 and toggles again).
+      if ((event?.detail ?? 1) >= 2) shell.pressDoubleSeat(seat);
+      else shell.pressSeat(seat);
       paint();
     });
+    round.addEventListener(
+      "touchend",
+      (event) => {
+        event?.preventDefault?.();
+        shell.pressTouchEnd(seat, event?.timeStamp ?? 0);
+        paint();
+      },
+      { passive: false },
+    );
     round.addEventListener("contextmenu", (event) => {
       event?.preventDefault?.();
       shell.pressToggleSeat(seat);
+      paint();
+    });
+  }
+  for (const hand of Array.from(root.querySelectorAll(".split-hand"))) {
+    const id = hand.querySelector?.(".hand")?.getAttribute("id") ?? "";
+    const match = /^hand-([1-7][AB])$/.exec(id);
+    const key = match?.[1];
+    if (!key) continue;
+    hand.addEventListener("click", () => {
+      shell.pressPile(key);
       paint();
     });
   }

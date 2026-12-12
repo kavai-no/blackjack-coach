@@ -12,7 +12,7 @@ import {
   type PlayAdvice,
   type PlayAdviceEntry,
 } from "../src/read/play-advice.ts";
-import { shownAdvice } from "../src/ui/advice-box.ts";
+import { selectAdviceChips } from "../src/ui/advice-box.ts";
 import { TABLE_STREAM, createInMemoryEventStore } from "../src/write/in-memory-store.ts";
 
 /**
@@ -228,21 +228,34 @@ test("every chart cell, the 39 double fallbacks, and the empty box", () => {
   assert.equal(noDealer.entries[0]?.empty_reason, "nothing_to_advise");
   const twoDealer = projectPlayAdvice([shoe(), seen("6", "D"), seen("5", "1"), seen("4", "1"), seen("3", "D")]);
   assert.equal(twoDealer.entries[0]?.empty_reason, "dealer_has_two");
-  assert.equal(projectPlayAdvice([]).entries[0]?.empty_reason, "nothing_to_advise");
-  assert.equal(projectPlayAdvice([shoe()]).entries[0]?.empty_reason, "nothing_to_advise");
+  // 17b (issue #43): a seat with no cards has no entry. 17a kept a zero-card seat-1 row.
+  assert.deepEqual(projectPlayAdvice([]).entries, []);
+  assert.deepEqual(projectPlayAdvice([shoe()]).entries, []);
   const cleared = projectPlayAdvice([shoe(), seen("6", "D"), seen("5", "1"), seen("4", "1"), completed]);
   assert.equal(cleared.dealer_card_count, 0);
-  assert.equal(cleared.entries[0]?.card_count, 0);
+  assert.deepEqual(cleared.entries, []);
   assert.deepEqual(
     projectPlayAdvice([shoe(), seen("6", "D"), seen("5", "1"), seen("4", "1"), completed, shoe()]),
     cleared,
   );
 
   const dealt = projectPlayAdvice([shoe(), seen("6", "D"), seen("5", "1"), seen("4", "1")]);
-  assert.equal(shownAdvice(dealt, "2", true).text, "");
-  assert.equal(shownAdvice(dealt, "1", true).text, "");
-  assert.equal(shownAdvice(dealt, "7", false).text, "DOUBLE");
+  // Default marks are {1}. Disabling seat 1 blanks. The ring does not change an unsplit word.
+  assert.equal(boxText(dealt, true, "2"), "");
+  assert.equal(boxText(dealt, true, "1"), "");
+  assert.equal(boxText(dealt, false, "7"), "DOUBLE");
 });
+
+function boxText(view: PlayAdvice, seat1Disabled: boolean, focus: string | null): string {
+  return selectAdviceChips(
+    view.entries,
+    new Set(["1"]),
+    seat1Disabled ? new Set(["1"]) : new Set(),
+    focus,
+  )
+    .map((chip) => chip.text)
+    .join(" · ");
+}
 
 function entry(
   pile: PlayAdviceEntry["pile"],
@@ -362,9 +375,10 @@ test("advice_dealer_has_two_wins_over_bust", () => {
 });
 
 test("advice_zero_card_entry_while_dealer_has_two", () => {
+  // 17b: no player cards means no entry. Dealer fields stay.
   assert.deepEqual(
     projectPlayAdvice([shoe(), seen("6", "D"), seen("3", "D")]),
-    expectView("6", 2, [entry("none", 0, "", "dealer_has_two", null)]),
+    expectView("6", 2, []),
   );
 });
 
@@ -396,10 +410,10 @@ test("advice_both_piles_non_null_latest_card_has_highest_seq", () => {
     view,
     expectView("6", 1, [entry("A", 2, "DOUBLE", "", 6), entry("B", 2, "DOUBLE", "", 7)]),
   );
-  assert.equal(shownAdvice(view, "2", false).text, "DOUBLE B");
-  assert.equal(shownAdvice(view, "D", false).text, "DOUBLE B");
-  assert.equal(shownAdvice(view, "1A", false).text, "DOUBLE A");
-  assert.equal(shownAdvice(view, "1B", false).text, "DOUBLE B");
+  assert.equal(boxText(view, false, "2"), "DOUBLE A · DOUBLE B");
+  assert.equal(boxText(view, false, "D"), "DOUBLE A · DOUBLE B");
+  assert.equal(boxText(view, false, "1A"), "DOUBLE A · DOUBLE B");
+  assert.equal(boxText(view, false, "1B"), "DOUBLE A · DOUBLE B");
   assert.ok((view.entries[0]?.last_card_seq ?? 0) < (view.entries[1]?.last_card_seq ?? 0));
 });
 
@@ -413,7 +427,7 @@ test("advice_withdraw_on_split_pile_recomputes", () => {
     seen("3", "1A"),
     seen("2", "1A"),
   ]);
-  // 8+3+2 is hard 13 vs 6, which the chart stands. The scenario note says HIT; the Then state is after the withdraw.
+  // 8+3+2 is hard 13 vs 6, which the chart stands.
   assert.equal(before.entries[0]?.advice, "STAND");
   assert.deepEqual(
     projectPlayAdvice([
@@ -446,9 +460,10 @@ test("advice_withdraw_back_to_split_card_last_card_seq_null", () => {
 });
 
 test("advice_dealer_card_only_seat_has_no_card", () => {
+  // 17b: dealer alone does not invent a zero-card seat-1 entry.
   assert.deepEqual(
     projectPlayAdvice([shoe(), seen("6", "D")]),
-    expectView("6", 1, [entry("none", 0, "", "nothing_to_advise", null)]),
+    expectView("6", 1, []),
   );
 });
 
@@ -509,6 +524,8 @@ test("advice_dealer_withdraw_back_to_one_card_gives_word", () => {
 });
 
 test("advice_cards_on_other_seats_change_nothing", () => {
+  // 17b: each seat with cards has its own entry. Seat 1's word is unchanged.
+  // Seats 2, 3 and 7 hold one card, so those entries are empty (one_card).
   assert.deepEqual(
     projectPlayAdvice([
       shoe(),
@@ -519,21 +536,26 @@ test("advice_cards_on_other_seats_change_nothing", () => {
       seen("4", "1"),
       seen("9", "7"),
     ]),
-    expectView("6", 1, [entry("none", 2, "DOUBLE", "", 6)]),
+    expectView("6", 1, [
+      entry("none", 2, "DOUBLE", "", 6),
+      { seat: "2", pile: "none", card_count: 1, advice: "", empty_reason: "one_card", last_card_seq: 3 },
+      { seat: "3", pile: "none", card_count: 1, advice: "", empty_reason: "one_card", last_card_seq: 5 },
+      { seat: "7", pile: "none", card_count: 1, advice: "", empty_reason: "one_card", last_card_seq: 7 },
+    ]),
   );
 });
 
 test("advice_hand_completed_clears", () => {
   assert.deepEqual(
     projectPlayAdvice([shoe(), seen("6", "D"), seen("5", "1"), seen("4", "1"), completed]),
-    expectView(null, 0, [entry("none", 0, "", "nothing_to_advise", null)]),
+    expectView(null, 0, []),
   );
 });
 
 test("advice_shoe_started_clears", () => {
   assert.deepEqual(
     projectPlayAdvice([shoe(), seen("6", "D"), seen("5", "1"), seen("4", "1"), completed, shoe()]),
-    expectView(null, 0, [entry("none", 0, "", "nothing_to_advise", null)]),
+    expectView(null, 0, []),
   );
 });
 
@@ -553,12 +575,15 @@ test("card_suit_set does not change the word and last_card_seq stays ordered", (
   assert.ok((view.entries[0]?.last_card_seq ?? 0) > 4);
 });
 
-test("UI pick: unsplit ignores the ring, split follows it, disabled blanks", () => {
+test("UI pick: unsplit ignores the ring, split lists both piles, disabled blanks", () => {
+  // 17b R8: default marks are {1}. An unsplit seat 1 is the plain word.
+  // A split seat 1 lists both piles that have a word, A before B. The ring
+  // no longer picks one pile. Issue #43 replaces the 17a ring pick.
   const unsplitView = projectPlayAdvice([shoe(), seen("6", "D"), seen("5", "1"), seen("4", "1")]);
-  assert.equal(shownAdvice(unsplitView, "1", false).text, "DOUBLE");
-  assert.equal(shownAdvice(unsplitView, "D", false).text, "DOUBLE");
-  assert.equal(shownAdvice(unsplitView, null, false).text, "DOUBLE");
-  assert.equal(shownAdvice(unsplitView, "1", true).text, "");
+  assert.equal(boxText(unsplitView, false, "1"), "DOUBLE");
+  assert.equal(boxText(unsplitView, false, "D"), "DOUBLE");
+  assert.equal(boxText(unsplitView, false, null), "DOUBLE");
+  assert.equal(boxText(unsplitView, true, "1"), "");
 
   const splitView = projectPlayAdvice([
     shoe(),
@@ -569,14 +594,14 @@ test("UI pick: unsplit ignores the ring, split follows it, disabled blanks", () 
     seen("3", "1A"),
     seen("9", "1B"),
   ]);
-  assert.equal(shownAdvice(splitView, "1A", false).text, "DOUBLE A");
-  assert.equal(shownAdvice(splitView, "1B", false).text, "STAND B");
-  assert.equal(shownAdvice(splitView, "7", false).text, "STAND B");
-  assert.equal(shownAdvice(splitView, "1A", true).text, "");
+  assert.equal(boxText(splitView, false, "1A"), "DOUBLE A · STAND B");
+  assert.equal(boxText(splitView, false, "1B"), "DOUBLE A · STAND B");
+  assert.equal(boxText(splitView, false, "7"), "DOUBLE A · STAND B");
+  assert.equal(boxText(splitView, true, "1A"), "");
 
   const freshSplit = projectPlayAdvice([shoe(), seen("6", "D"), seen("8", "1"), seen("8", "1"), split1]);
-  assert.equal(shownAdvice(freshSplit, "2", false).text, "");
-  assert.equal(shownAdvice(freshSplit, "1A", false).text, "");
+  assert.equal(boxText(freshSplit, false, "2"), "");
+  assert.equal(boxText(freshSplit, false, "1A"), "");
 
   const flipped = projectPlayAdvice([
     shoe(),
@@ -587,6 +612,6 @@ test("UI pick: unsplit ignores the ring, split follows it, disabled blanks", () 
     seen("3", "1B"),
     seen("2", "1A"),
   ]);
-  assert.equal(shownAdvice(flipped, "D", false).text, "DOUBLE A");
-  assert.equal(shownAdvice(flipped, "1B", false).text, "DOUBLE B");
+  assert.equal(boxText(flipped, false, "D"), "DOUBLE A · DOUBLE B");
+  assert.equal(boxText(flipped, false, "1B"), "DOUBLE A · DOUBLE B");
 });

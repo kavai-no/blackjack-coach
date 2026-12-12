@@ -59,10 +59,19 @@ body {
   flex-shrink: 0;
   min-height: calc(2.1rem * 1.2 + 16px + 10px);
 }
-#advice.adv-hit { color: #17BE70; }
-#advice.adv-stand { color: #dc2626; }
-#advice.adv-double { color: #e11d48; }
-#advice.adv-split { color: #2299F9; }
+#advice .adv-hit { color: #17BE70; }
+#advice .adv-stand { color: #dc2626; }
+#advice .adv-double { color: #e11d48; }
+#advice .adv-split { color: #2299F9; }
+#advice .adv-chip {
+  display: inline-block;
+  white-space: nowrap;
+}
+#advice .adv-chip + .adv-chip::before {
+  content: "·";
+  color: #000;
+  padding: 0 0.35em;
+}
 .table {
   display: flex;
   gap: 0;
@@ -92,13 +101,14 @@ body {
 }
 .seat[data-seat="D"] .seat-round { background: #991b1b; color: #fca5a5; }
 .seat:not([data-seat="D"]) .seat-round { background: #1e40af; color: #93c5fd; }
-.seat-round.your-seat {
+/* Beat the attribute selector above. Disabled stays #666 via !important. */
+.seat:not([data-seat="D"]) .seat-round.your-seat {
   background: #166534;
   color: #fff;
   box-shadow: 0 0 0 4px #22c55e, 0 0 20px #22c55e88;
 }
 .seat-round.active { box-shadow: 0 0 0 4px #00ff88; }
-.seat-round.active.your-seat {
+.seat:not([data-seat="D"]) .seat-round.active.your-seat {
   background: #166534;
   color: #fff;
   box-shadow: 0 0 0 4px #00ff88, 0 0 20px #22c55e88;

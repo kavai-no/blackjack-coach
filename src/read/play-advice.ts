@@ -1,6 +1,7 @@
 import type { Rank } from "../counting/maps.ts";
 import { splitValue } from "../felt/split-value.ts";
-import type { CardSeat, DomainEvent, Seat } from "../write/events.ts";
+import type { CardSeat, DomainEvent, PlayerSeat, Seat } from "../write/events.ts";
+import { PLAYER_SEATS } from "../write/events.ts";
 import {
   hardMark,
   pairMark,
@@ -22,7 +23,7 @@ export type EmptyReason =
 export type AdvicePile = "none" | "A" | "B";
 
 export type PlayAdviceEntry = {
-  seat: "1";
+  seat: PlayerSeat;
   pile: AdvicePile;
   card_count: number;
   advice: AdviceWord;
@@ -41,12 +42,16 @@ export type AdviceEvent = DomainEvent & { position?: number };
 
 type Tracked = { rank: Rank; seq: number | null };
 
-type State = {
-  dealer: Tracked[];
+type SeatHand = {
   split: boolean;
   cards: Tracked[];
   pileA: Tracked[];
   pileB: Tracked[];
+};
+
+type State = {
+  dealer: Tracked[];
+  seats: Record<PlayerSeat, SeatHand>;
 };
 
 const WORD: Record<ChartMark, Exclude<AdviceWord, "">> = {
@@ -57,9 +62,16 @@ const WORD: Record<ChartMark, Exclude<AdviceWord, "">> = {
 };
 
 /**
- * play_advice. Existing events only. Stores nothing and rejects nothing.
- * Seat 1 is the playing seat. `card_suit_set` is not read. Seats 2-7 are not.
+ * play_advice_seats (issue #43). Existing events only. Stores nothing and
+ * rejects nothing. Every player seat 1-7 and its piles. `card_suit_set` is
+ * not read. A seat with no cards has no entry (17a kept a zero-card seat-1
+ * entry; 17b does not). A split seat has A and B and no unsplit entry.
  * The shipped dealer seat is `D` (slices 1-7). Issue notation `dealer` is that seat.
+ *
+ * Inconsistent withdraw / split throws, same as seat 1 in 17a and the same
+ * cases `projectFeltTable` throws on (`src/read/felt-table.ts`). Widened to
+ * seats 2-7 rather than swallowing the event: a bad fold must not paint a
+ * lie, and felt already fails the GET. N4, PR #42.
  */
 export function projectPlayAdvice(events: readonly AdviceEvent[]): PlayAdvice {
   let state = fresh();
@@ -78,12 +90,25 @@ export function projectPlayAdvice(events: readonly AdviceEvent[]): PlayAdvice {
   return finish(state);
 }
 
+/** Issue #43 name for the same fold. */
+export const projectPlayAdviceSeats = projectPlayAdvice;
+
+function freshSeat(): SeatHand {
+  return { split: false, cards: [], pileA: [], pileB: [] };
+}
+
 function fresh(): State {
-  return { dealer: [], split: false, cards: [], pileA: [], pileB: [] };
+  const seats = {} as Record<PlayerSeat, SeatHand>;
+  for (const seat of PLAYER_SEATS) seats[seat] = freshSeat();
+  return { dealer: [], seats };
 }
 
 function dealerSeat(seat: string): boolean {
   return seat === "D" || seat === "dealer";
+}
+
+function isPlayer(seat: string): seat is PlayerSeat {
+  return (PLAYER_SEATS as readonly string[]).includes(seat);
 }
 
 function observe(state: State, seat: CardSeat | "dealer", rank: Rank, seq: number): void {
@@ -91,17 +116,18 @@ function observe(state: State, seat: CardSeat | "dealer", rank: Rank, seq: numbe
     state.dealer.push({ rank, seq });
     return;
   }
-  if (seat === "1" && !state.split) {
-    state.cards.push({ rank, seq });
+  if (isPlayer(seat)) {
+    const hand = state.seats[seat];
+    if (!hand.split) hand.cards.push({ rank, seq });
     return;
   }
-  if (seat === "1A" && state.split) {
-    state.pileA.push({ rank, seq });
-    return;
-  }
-  if (seat === "1B" && state.split) {
-    state.pileB.push({ rank, seq });
-  }
+  if (seat.length !== 2) return;
+  const base = seat[0] ?? "";
+  const pile = seat[1];
+  if (!isPlayer(base) || (pile !== "A" && pile !== "B")) return;
+  const hand = state.seats[base];
+  if (!hand.split) return;
+  (pile === "A" ? hand.pileA : hand.pileB).push({ rank, seq });
 }
 
 function withdraw(state: State, seat: CardSeat | "dealer", rank: Rank): void {
@@ -116,34 +142,52 @@ function withdraw(state: State, seat: CardSeat | "dealer", rank: Rank): void {
 
 function pileFor(state: State, seat: string): Tracked[] | undefined {
   if (dealerSeat(seat)) return state.dealer;
-  if (seat === "1" && !state.split) return state.cards;
-  if (seat === "1A" && state.split) return state.pileA;
-  if (seat === "1B" && state.split) return state.pileB;
-  return undefined;
+  if (isPlayer(seat)) {
+    const hand = state.seats[seat];
+    if (!hand.split) return hand.cards;
+    return undefined;
+  }
+  if (seat.length !== 2) return undefined;
+  const base = seat[0] ?? "";
+  const pile = seat[1];
+  if (!isPlayer(base) || (pile !== "A" && pile !== "B")) return undefined;
+  const hand = state.seats[base];
+  if (!hand.split) return undefined;
+  return pile === "A" ? hand.pileA : hand.pileB;
 }
 
 function split(state: State, seat: Seat | "dealer"): void {
-  if (seat !== "1" || state.split) return;
-  const [first, second] = state.cards;
-  if (state.cards.length !== 2 || !first || !second) {
-    throw new Error("hand_split on seat 1 is not two cards");
+  if (!isPlayer(seat)) return;
+  const hand = state.seats[seat];
+  if (hand.split) return;
+  const [first, second] = hand.cards;
+  if (hand.cards.length !== 2 || !first || !second) {
+    throw new Error(`hand_split on seat ${seat} is not two cards`);
   }
-  state.split = true;
-  state.pileA = [{ rank: first.rank, seq: null }];
-  state.pileB = [{ rank: second.rank, seq: null }];
-  state.cards = [];
+  hand.split = true;
+  hand.pileA = [{ rank: first.rank, seq: null }];
+  hand.pileB = [{ rank: second.rank, seq: null }];
+  hand.cards = [];
 }
 
 function finish(state: State): PlayAdvice {
   const dealer_card_count = state.dealer.length;
   const dealer_upcard = state.dealer[0]?.rank ?? null;
-  const entries = state.split
-    ? [entry("A", state.pileA, dealer_upcard, dealer_card_count, true), entry("B", state.pileB, dealer_upcard, dealer_card_count, true)]
-    : [entry("none", state.cards, dealer_upcard, dealer_card_count, false)];
+  const entries: PlayAdviceEntry[] = [];
+  for (const seat of PLAYER_SEATS) {
+    const hand = state.seats[seat];
+    if (hand.split) {
+      entries.push(entry(seat, "A", hand.pileA, dealer_upcard, dealer_card_count, true));
+      entries.push(entry(seat, "B", hand.pileB, dealer_upcard, dealer_card_count, true));
+    } else if (hand.cards.length > 0) {
+      entries.push(entry(seat, "none", hand.cards, dealer_upcard, dealer_card_count, false));
+    }
+  }
   return { dealer_upcard, dealer_card_count, entries };
 }
 
 function entry(
+  seat: PlayerSeat,
   pile: AdvicePile,
   cards: readonly Tracked[],
   upcard: Rank | null,
@@ -152,7 +196,7 @@ function entry(
 ): PlayAdviceEntry {
   const last = [...cards].reverse().find((card) => card.seq !== null);
   const base = {
-    seat: "1" as const,
+    seat,
     pile,
     card_count: cards.length,
     last_card_seq: last?.seq ?? null,

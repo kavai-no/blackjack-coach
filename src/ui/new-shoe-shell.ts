@@ -14,7 +14,7 @@ import {
   type HttpRequest,
   type HttpResponse,
 } from "../http/handle.ts";
-import { renderAdviceBox, shownAdvice } from "./advice-box.ts";
+import { renderAdviceBox, selectAdviceChips } from "./advice-box.ts";
 import {
   freshShoeCountsInfoBar,
   SHOE_DECKS,
@@ -25,6 +25,12 @@ import {
   type FeltTable,
 } from "../read/felt-table.ts";
 import { projectPlayAdvice, type PlayAdvice } from "../read/play-advice.ts";
+import {
+  initialMarkState,
+  playingSeatList,
+  reducePlayingMarks,
+  type MarkState,
+} from "./playing-seats.ts";
 import {
   freshShoeRemaining,
   type RemainingComposition,
@@ -87,6 +93,22 @@ export type NewShoeShell = {
    */
   pressSeat(seat: string): void;
   /**
+   * Double-click on a header. Player seats 1-7 toggle the playing-seat
+   * mark and then take focus by the same rule as pressSeat (R2, R12).
+   * The dealer header only takes focus (R4). UI only, no event.
+   */
+  pressDoubleSeat(seat: string): void;
+  /**
+   * touchend on a header. Two taps on the same header with a gap above 0
+   * and under 300 ms toggle the mark (R14). Every tap takes focus at once.
+   */
+  pressTouchEnd(seat: string, at: number): void;
+  /**
+   * Click on a split pile (`3B`). Focus moves to that pile. A disabled
+   * seat walks left like a header click. Does not toggle a mark.
+   */
+  pressPile(key: string): void;
+  /**
    * ArrowLeft / ArrowRight. UI only, and a manual Backspace focus
    * (keyboard_arrow_sets_manual_focus_for_backspace).
    * Left walks 1→2→…→7→dealer→1. Right walks the other way.
@@ -126,6 +148,11 @@ export type NewShoeShell = {
    */
   disabledSeats(): readonly string[];
   /**
+   * Seats marked as playing. UI only. Starts as seat 1. Survives NEXT HAND
+   * and NEW SHOE. A new shell (page reload) is seat 1 again.
+   */
+  playingSeats(): readonly string[];
+  /**
    * `#nextHandBtn` → Complete hand. No body.
    * Felt comes back from the felt view. Counts and remaining are not folded here.
    * Disabled seats stay for the shoe. Focus moves to the first active seat
@@ -153,6 +180,8 @@ export function createNewShoeShell(
    * Kept across NEXT HAND for the shoe. An accepted NEW SHOE clears them.
    */
   const disabled = new Set<string>();
+  /** Playing seats. Not events. Seat 1 until a double-click or a new shell. */
+  let markState: MarkState = initialMarkState();
   /**
    * Pile a 21/bust auto-advance left. Backspace returns focus here.
    * An ordinary dealing advance does not set it.
@@ -184,6 +213,10 @@ export function createNewShoeShell(
       return [...disabled];
     },
 
+    playingSeats() {
+      return playingSeatList(markState.marks);
+    },
+
     pressNewShoe() {
       if (!confirm(NEW_SHOE_CONFIRM)) return { cancelled: true };
 
@@ -211,11 +244,12 @@ export function createNewShoeShell(
       openSeat = "1";
       uiFocus = "1";
       disabled.clear();
+      markState = reducePlayingMarks(markState, { type: "new_shoe" });
       returnPile = null;
       provenance = "observation";
       lastDeal = null;
       rememberViews(felt, counts, remaining);
-      page = renderNewShoe(felt, counts, remaining, uiFocus, disabled, adviceNow);
+      draw();
       return { cancelled: false, post, html: page };
     },
 
@@ -248,7 +282,7 @@ export function createNewShoeShell(
       openSeat = seat;
       focusHasCard = true;
       lastDeal = { seat, length: pileLength(felt, seat) };
-      page = renderNewShoe(felt, counts, remaining, uiFocus, disabled, adviceNow);
+      draw();
       return { rejected: false, post, html: page };
     },
 
@@ -274,7 +308,7 @@ export function createNewShoeShell(
         "remaining",
       );
       rememberViews(felt, counts, remaining);
-      page = renderNewShoe(felt, counts, remaining, uiFocus, disabled, adviceNow);
+      draw();
       return { rejected: false, post, html: page };
     },
 
@@ -304,21 +338,35 @@ export function createNewShoeShell(
       provenance = "manual";
       returnPile = null;
       rememberViews(felt, counts, remaining);
-      page = renderNewShoe(felt, counts, remaining, uiFocus, disabled, adviceNow);
+      draw();
       return { rejected: false, post, html: page };
     },
 
     pressSeat(seat: string) {
-      if (!isPlainSeat(seat)) return;
-      // Due pile: A while A is not 21 or bust, else B, else A when both
-      // are. Card total, not the stale Total label. A click does not toggle.
-      // A disabled seat sends focus to the next active seat on the left.
+      focusHeader(seat);
+    },
+
+    pressDoubleSeat(seat: string) {
+      markState = reducePlayingMarks(markState, { type: "double_click", seat });
+      focusHeader(seat);
+    },
+
+    pressTouchEnd(seat: string, at: number) {
+      markState = reducePlayingMarks(markState, { type: "touchend", seat, at });
+      focusHeader(seat);
+    },
+
+    pressPile(key: string) {
+      const match = /^([1-7])([AB])$/.exec(key);
+      if (!match) return;
+      const seat = match[1] ?? "";
+      const hand = match[2] ?? "";
       returnPile = null;
-      if (seat !== "D" && disabled.has(seat)) {
+      if (disabled.has(seat)) {
         const dest = walkActive(moveLeft(seat));
         uiFocus = splitBases.has(dest) ? `${dest}${duePile(dest)}` : dest;
       } else {
-        uiFocus = splitBases.has(seat) ? `${seat}${duePile(seat)}` : seat;
+        uiFocus = `${seat}${hand}`;
       }
       provenance = "manual";
       repaint();
@@ -410,7 +458,7 @@ export function createNewShoeShell(
         provenance = "manual";
       }
       focusHasCard = registered.some((card) => card.seat === openSeat);
-      page = renderNewShoe(felt, counts, remaining, uiFocus, disabled, adviceNow);
+      draw();
       return { rejected: false, post, html: page };
     },
 
@@ -444,11 +492,28 @@ export function createNewShoeShell(
       returnPile = null;
       provenance = "observation";
       lastDeal = null;
+      markState = reducePlayingMarks(markState, { type: "next_hand" });
       rememberViews(felt, counts, remaining);
-      page = renderNewShoe(felt, counts, remaining, uiFocus, disabled, adviceNow);
+      draw();
       return { rejected: false, post, html: page };
     },
   };
+
+  function focusHeader(seat: string): void {
+    if (!isPlainSeat(seat)) return;
+    // Due pile: A while A is not 21 or bust, else B, else A when both
+    // are. Card total, not the stale Total label. A click does not toggle.
+    // A disabled seat sends focus to the next active seat on the left.
+    returnPile = null;
+    if (seat !== "D" && disabled.has(seat)) {
+      const dest = walkActive(moveLeft(seat));
+      uiFocus = splitBases.has(dest) ? `${dest}${duePile(dest)}` : dest;
+    } else {
+      uiFocus = splitBases.has(seat) ? `${seat}${duePile(seat)}` : seat;
+    }
+    provenance = "manual";
+    repaint();
+  }
 
   function duePile(seat: string): "A" | "B" {
     return autoDue(seat) ?? "A";
@@ -638,7 +703,20 @@ export function createNewShoeShell(
 
   function repaint(): void {
     if (!shoeLive || !feltNow || !countsNow || !remainingNow) return;
-    page = renderNewShoe(feltNow, countsNow, remainingNow, uiFocus, disabled, adviceNow);
+    draw();
+  }
+
+  function draw(): void {
+    if (!feltNow || !countsNow || !remainingNow) return;
+    page = renderNewShoe(
+      feltNow,
+      countsNow,
+      remainingNow,
+      uiFocus,
+      disabled,
+      adviceNow,
+      markState.marks,
+    );
   }
 }
 
@@ -720,7 +798,7 @@ function focusBase(focus: string | null): string | null {
 function renderIdle(): string {
   // Idle chart and info bar. freshShoe* is not written to the store.
   return frame(
-    `<div id="table"></div>\n${renderAdviceBox({ text: "", word: "" })}\n${renderInfo(freshShoeCountsInfoBar())}\n${renderDonut(freshShoeRemaining())}`,
+    `<div id="table"></div>\n${renderAdviceBox([])}\n${renderInfo(freshShoeCountsInfoBar())}\n${renderDonut(freshShoeRemaining())}`,
   );
 }
 
@@ -731,11 +809,12 @@ function renderNewShoe(
   focus: string | null,
   disabled: ReadonlySet<string>,
   advice: PlayAdvice,
+  playing: ReadonlySet<string>,
 ): string {
   const seats = felt.seat_piles
-    .map((pile) => renderSeat(felt, pile, focus, disabled))
+    .map((pile) => renderSeat(felt, pile, focus, disabled, playing))
     .join("\n");
-  const box = renderAdviceBox(shownAdvice(advice, focus, disabled.has("1")));
+  const box = renderAdviceBox(selectAdviceChips(advice.entries, playing, disabled, focus));
   return frame(
     `<div id="table">\n${seats}\n</div>\n${box}\n${renderInfo(counts)}\n${renderDonut(remaining)}`,
   );
@@ -746,11 +825,12 @@ function renderSeat(
   pile: FeltTable["seat_piles"][number],
   focus: string | null,
   disabled: ReadonlySet<string>,
+  playing: ReadonlySet<string>,
 ): string {
   const classes = ["seat-round"];
   if (disabled.has(pile.seat)) classes.push("disabled");
   if (pile.seat === focusBase(focus)) classes.push("active");
-  if (pile.seat === felt.screen.hero_seat) classes.push("your-seat");
+  if (playing.has(pile.seat)) classes.push("your-seat");
   const split = felt.split_piles.filter((item) => item.seat === pile.seat);
   const cards = split.length === 0 ? pile.cards.map((card) => renderCard(card)).join("") : "";
   const totals =
