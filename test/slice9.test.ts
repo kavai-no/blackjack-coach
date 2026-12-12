@@ -242,6 +242,7 @@ test("GWT rank pad: press A on focus seat 1 paints rank only and moves counts, p
       ["GET", "/views/felt"],
       ["GET", "/views/counts"],
       ["GET", "/views/remaining"],
+      ["GET", "/views/play-advice"],
     ],
   );
   assert.deepEqual(calls[0]?.body, { rank: "A", seat: "1" });
@@ -328,7 +329,8 @@ test("GWT rank pad: press A on focus seat 1 paints rank only and moves counts, p
   }
   assert.equal(html.match(/seat-round active/g)?.length, 1);
   assert.equal(html.match(/your-seat/g)?.length, 1);
-  const table = html.match(/<div id="table">([\s\S]*?)<\/div>\n<section id="infoBar"/)?.[1];
+  // Slice 17a puts #advice between the table and the info bar. This hand is one card, so the box is blank.
+  const table = html.match(/<div id="table">([\s\S]*?)<\/div>\n<div id="advice"/)?.[1];
   assert.ok(table);
   assert.equal(/[♠♥♦♣]/.test(table), false);
   assert.equal(table.includes("data-suit=\"hearts\""), false);
@@ -414,6 +416,7 @@ test("GWT king is not a ten, and a second rank press stays on focus seat 1", () 
       ["GET", "/views/felt"],
       ["GET", "/views/counts"],
       ["GET", "/views/remaining"],
+      ["GET", "/views/play-advice"],
     ],
   );
 

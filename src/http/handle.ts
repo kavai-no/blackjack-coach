@@ -1,6 +1,7 @@
 import { RANKS, SUITS, type Rank, type Suit } from "../counting/maps.ts";
 import { projectCountsInfoBar } from "../read/counts-info-bar.ts";
 import { projectFeltTable } from "../read/felt-table.ts";
+import { projectPlayAdvice } from "../read/play-advice.ts";
 import { projectRemainingComposition } from "../read/remaining-composition.ts";
 import { PLAYER_SEATS, SEATS, type CardSeat, type Seat } from "../write/events.ts";
 import {
@@ -24,6 +25,7 @@ export const COMPLETE_HAND_PATH = "/commands/complete-hand";
 export const FELT_PATH = "/views/felt";
 export const COUNTS_PATH = "/views/counts";
 export const REMAINING_PATH = "/views/remaining";
+export const PLAY_ADVICE_PATH = "/views/play-advice";
 
 export type HttpRequest = {
   method: "GET" | "POST";
@@ -39,7 +41,7 @@ export type HttpResponse = {
 /**
  * POST start shoe / observe card / set suit / split hand / withdraw card /
  * complete hand → `{ ack, events, position }` only.
- * GET felt / counts / remaining → the existing projections.
+ * GET felt / counts / remaining / play-advice → the existing projections.
  */
 export function handleHttp(
   store: InMemoryEventStore,
@@ -157,6 +159,9 @@ export function handleHttp(
   }
   if (request.method === "GET" && request.path === REMAINING_PATH) {
     return { status: 200, body: projectRemainingComposition(events) };
+  }
+  if (request.method === "GET" && request.path === PLAY_ADVICE_PATH) {
+    return { status: 200, body: projectPlayAdvice(events) };
   }
 
   return { status: 404, body: { error: "not_found" } };

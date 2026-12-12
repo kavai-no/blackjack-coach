@@ -251,6 +251,7 @@ test("GWT suit pad: press hearts on the last focus card paints the mini face and
       ["GET", "/views/felt"],
       ["GET", "/views/counts"],
       ["GET", "/views/remaining"],
+      ["GET", "/views/play-advice"],
     ],
   );
   assert.deepEqual(calls[0]?.body, { suit: "hearts", seat: "1" });

@@ -332,6 +332,7 @@ test("GWT hero pair shows #splitBtn-1; press paints A/B and hides the button", (
       ["GET", "/views/felt"],
       ["GET", "/views/counts"],
       ["GET", "/views/remaining"],
+      ["GET", "/views/play-advice"],
     ],
   );
   assert.deepEqual(calls[0]?.body, { seat: "1" });
