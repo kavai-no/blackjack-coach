@@ -8,18 +8,18 @@ import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 
 /**
- * Slice 18 live page. Issue #45, rows V1–V19 and D1–D3.
+ * Slice 18 live page. Issue #45, rows V1–V19.
+ * Issue #48 retires D1, D2, and the 77d4b27 desktop fixture: 3C-3e is the
+ * only layout, so those rows moved to browser/slice18b.live.test.ts.
  * Real dist under /blackjack-coach/ with the shipped boot.js.
  * Hooks are pickSuitRandom (0 → spades) and read-only readTable.
- * Phone rows use touch taps. Desktop rows use the mouse and keyboard.
+ * Phone rows use touch taps.
  * D3 is the existing slice 8–17b suites, run unchanged by `npm run test:browser`.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const dist = join(root, "dist");
-const control = join(root, "browser/fixtures/desktop-77d4b27");
 const BASE = "/blackjack-coach";
-const CONTROL = "/control";
 const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
 const SUITS = ["clubs", "diamonds", "hearts", "spades"] as const;
 const WORD: Record<string, string> = {
@@ -49,19 +49,14 @@ function startServer(): Promise<{ server: Server; origin: string }> {
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const path = decodeURIComponent(url.pathname);
-    const mount = path.startsWith(`${CONTROL}/`) || path === CONTROL
-      ? { base: CONTROL, dir: control }
-      : path.startsWith(`${BASE}/`) || path === BASE
-        ? { base: BASE, dir: dist }
-        : null;
-    if (!mount) {
+    if (!(path.startsWith(`${BASE}/`) || path === BASE)) {
       response.writeHead(404);
       response.end("not found");
       return;
     }
-    let relative = path === mount.base || path === `${mount.base}/` ? "index.html" : path.slice(mount.base.length + 1);
-    const file = normalize(join(mount.dir, relative));
-    if (!file.startsWith(mount.dir + sep) && file !== join(mount.dir, relative)) {
+    let relative = path === BASE || path === `${BASE}/` ? "index.html" : path.slice(BASE.length + 1);
+    const file = normalize(join(dist, relative));
+    if (!file.startsWith(dist + sep) && file !== join(dist, relative)) {
       response.writeHead(403);
       response.end("forbidden");
       return;
@@ -93,18 +88,6 @@ async function newPhone(profile: { width: number; height: number }): Promise<{ c
     viewport: { width: profile.width, height: profile.height },
     hasTouch: true,
     isMobile: true,
-    deviceScaleFactor: 1,
-  });
-  const page = await context.newPage();
-  await arm(page);
-  return { context, page };
-}
-
-async function newDesktop(width: number, height: number): Promise<{ context: BrowserContext; page: Page }> {
-  const context = await browser.newContext({
-    viewport: { width, height },
-    hasTouch: false,
-    isMobile: false,
     deviceScaleFactor: 1,
   });
   const page = await context.newPage();
@@ -149,11 +132,11 @@ function near(actual: number, expected: number, label: string, tolerance = 1): v
   assert.ok(Math.abs(actual - expected) <= tolerance, `${label}: ${actual} vs ${expected}`);
 }
 
-async function openAt(page: Page, base = BASE): Promise<void> {
+async function openAt(page: Page): Promise<void> {
   acceptShoe = true;
-  await page.goto(`${origin}${base}/`);
+  await page.goto(`${origin}${BASE}/`);
   await page.locator('#app[data-screen="felt_idle_no_events"]').waitFor();
-  if (base === BASE) assert.equal(await page.locator('script[src="./boot.js"]').count(), 1);
+  assert.equal(await page.locator('script[src="./boot.js"]').count(), 1);
 }
 
 async function shoe(page: Page): Promise<void> {
@@ -355,7 +338,7 @@ for (const profile of PHONES) {
         })),
       );
       assert.equal(tiles.length, 9);
-      const hiLo = (await page.locator("#hiLo").textContent()) ?? "";
+      const hiLo = ((await page.locator("#hiLo").textContent()) ?? "");
       assert.match(hiLo, /Hi-Lo:/);
       const rc = tiles.find((tile) => tile.name === "hilo-rc");
       const tc = tiles.find((tile) => tile.name === "hilo-tc");
@@ -713,86 +696,13 @@ test("V19 360x740 supporting width", async () => {
   }
 });
 
-test("D1 desktop geometry matches 77d4b27", async () => {
-  for (const size of [{ width: 1280, height: 800 }, { width: 768, height: 1024 }]) {
-    const live = await newDesktop(size.width, size.height);
-    const old = await newDesktop(size.width, size.height);
-    try {
-      await openAt(live.page);
-      await openAt(old.page, CONTROL);
-      const liveSnap = await snapshot(live.page);
-      const oldSnap = await snapshot(old.page);
-      assert.deepEqual(liveSnap, oldSnap, `${size.width}x${size.height}`);
-    } finally {
-      await live.context.close();
-      await old.context.close();
-    }
-  }
-});
-
-test("D2 strip hidden above 480 and in landscape", async () => {
-  for (const size of [
-    { width: 1280, height: 800 },
-    { width: 768, height: 1024 },
-    { width: 844, height: 390 },
-  ]) {
-    const { context, page } = await newDesktop(size.width, size.height);
-    try {
-      await openAt(page);
-      assert.equal(await page.locator("#lastCardStrip").isVisible(), false, `${size.width}`);
-      assert.equal(await page.locator("#backspaceBtn").isVisible(), false, `${size.width}`);
-      const display = await page.locator("#lastCardStrip").evaluate((element) => getComputedStyle(element).display);
-      assert.equal(display, "none");
-    } finally {
-      await context.close();
-    }
-  }
-});
-
-test("built styles.css has the 480px query and the 800px height class", async () => {
+test("built styles.css is not gated at 480px and keeps the 800px height class", async () => {
   const css = readFileSync(join(dist, "styles.css"), "utf8");
-  assert.match(css, /max-width:\s*480px/);
-  assert.match(css, /min-height:\s*800px/);
+  // Issue #48: 3C-3e is not inside @media (max-width: 480px). The tall
+  // class keeps min-height: 800px and loses the width condition.
+  assert.doesNotMatch(css, /@media\s*\([^)]*max-width\s*:\s*480px/);
+  assert.match(css, /@media\s*\(\s*min-height:\s*800px\s*\)/);
+  assert.match(css, /#app\s*\{[^}]*max-width:\s*480px/);
+  assert.match(css, /\.count-tiles\s*\{\s*display:\s*block/);
+  assert.doesNotMatch(css, /\.mobile-only\s*\{\s*display:\s*none/);
 });
-
-async function snapshot(page: Page): Promise<unknown> {
-  return page.evaluate(() => {
-    const props = [
-      "display", "position", "width", "height", "margin-top", "margin-right", "margin-bottom", "margin-left",
-      "padding-top", "padding-right", "padding-bottom", "padding-left", "border-top-width", "border-top-style",
-      "border-top-color", "background-color", "color", "font-size", "font-weight", "flex-grow", "flex-direction",
-      "overflow-x", "overflow-y", "box-sizing", "top", "left", "right", "bottom", "transform", "gap",
-      "border-radius", "box-shadow", "min-height", "max-width", "align-items", "justify-content", "line-height",
-      "text-align", "z-index", "visibility", "white-space",
-    ];
-    const read = (element: Element) => {
-      const style = getComputedStyle(element);
-      const rect = element.getBoundingClientRect();
-      const computed: Record<string, string> = {};
-      for (const prop of props) computed[prop] = style.getPropertyValue(prop);
-      const round = (value: number) => Math.round(value * 100) / 100;
-      return {
-        x: round(rect.x),
-        y: round(rect.y),
-        width: round(rect.width),
-        height: round(rect.height),
-        computed,
-      };
-    };
-    const one = (selector: string) => {
-      const element = document.querySelector(selector);
-      return element ? read(element) : null;
-    };
-    return {
-      shuffle: one("#shuffleBtn"),
-      next: one("#nextHandBtn"),
-      ranks: one("#cardsGrid"),
-      suits: one("#suitGrid"),
-      table: one("#table"),
-      seats: [...document.querySelectorAll(".seat-round")].map((element) => read(element)),
-      advice: one("#advice"),
-      info: one("#infoBar"),
-      donut: one("#combinedChart"),
-    };
-  });
-}

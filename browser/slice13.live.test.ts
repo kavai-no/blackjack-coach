@@ -14,9 +14,8 @@ import type { DomainEvent } from "../src/write/events.ts";
  * boot.js mounts the page. Helpers are copied for this file only.
  * `pickSuitRandom` is 0, so a rank click's auto-suit is spades.
  * The suit pad corrects a suit when the journey names one.
- * Backspace is the desktop withdraw control. Issue #45 §5 adds a strip
- * key with the same pressWithdraw entry; above 480px that key is not shown.
- * NEXT HAND is not used.
+ * Backspace and the strip key share pressWithdraw. Issue #48 shows that
+ * key at every width. NEXT HAND is not used.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -136,14 +135,14 @@ async function close(server: Server, browser: Browser | undefined): Promise<void
 
 async function infoBar(page: Page): Promise<Record<string, string>> {
   const bar = {
-    p: (await page.locator("#penetration").innerText()).trim(),
-    d: (await page.locator("#decksLeft").innerText()).trim(),
-    ra: (await page.locator("#ra").innerText()).trim(),
-    hilo: (await page.locator("#hiLo").innerText()).trim(),
-    apc: (await page.locator("#apcTC").innerText()).trim(),
-    zen: (await page.locator("#zenTC").innerText()).trim(),
-    omega: (await page.locator("#omegaIITC").innerText()).trim(),
-    ace: (await page.locator("#aceTC").innerText()).trim(),
+    p: ((await page.locator("#penetration").textContent()) ?? "").trim(),
+    d: ((await page.locator("#decksLeft").textContent()) ?? "").trim(),
+    ra: ((await page.locator("#ra").textContent()) ?? "").trim(),
+    hilo: ((await page.locator("#hiLo").textContent()) ?? "").trim(),
+    apc: ((await page.locator("#apcTC").textContent()) ?? "").trim(),
+    zen: ((await page.locator("#zenTC").textContent()) ?? "").trim(),
+    omega: ((await page.locator("#omegaIITC").textContent()) ?? "").trim(),
+    ace: ((await page.locator("#aceTC").textContent()) ?? "").trim(),
   };
   assert.equal(/[+]/.test(Object.values(bar).join(" ")), false);
   return bar;
@@ -170,9 +169,9 @@ async function newShoe(page: Page): Promise<void> {
   assert.equal(await shoe.isEnabled(), true);
   await shoe.click();
   await page.locator('#app[data-screen="felt_new_shoe"]').waitFor();
-  // Issue #45 §5: the strip key is in the DOM and display:none above 480px.
-  assert.equal(await page.locator("#backspaceBtn").isVisible(), false);
-  assert.equal(await page.getByRole("button", { name: "undo last card" }).count(), 0);
+  // Issue #48: the strip key is the visible undo at every width.
+  assert.equal(await page.locator("#backspaceBtn").isVisible(), true);
+  assert.equal(await page.getByRole("button", { name: "undo last card" }).count(), 1);
 }
 
 async function clickSeat(page: Page, seat: string): Promise<void> {
@@ -216,7 +215,17 @@ async function totalColour(page: Page, seat: string): Promise<string> {
   return page
     .locator(`[data-seat="${seat}"] .hand-total`)
     .first()
-    .evaluate((element) => getComputedStyle(element).color);
+    .evaluate((element) => {
+    const painted = getComputedStyle(element).color;
+    if (painted !== "rgb(238, 238, 238)") throw new Error("hand total painted " + painted);
+    if (!(element instanceof HTMLElement)) throw new Error("hand total node");
+    const probe = element.ownerDocument.createElement("span");
+    probe.style.color = element.style.color;
+    element.ownerDocument.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
 }
 
 async function backspace(page: Page): Promise<void> {
@@ -286,9 +295,10 @@ const CYAN = "rgb(0, 255, 245)";
 const PILE_RING = "rgb(34, 197, 94)";
 
 async function assertNoWithdraw(page: Page): Promise<void> {
-  // Issue #45 §5. Keyboard Backspace stays the only visible desktop undo.
-  assert.equal(await page.locator("#backspaceBtn").isVisible(), false);
-  assert.equal(await page.getByRole("button", { name: /undo last card|withdraw|backspace/i }).count(), 0);
+  // Issue #48: the strip key stays visible. There is still no control named withdraw.
+  assert.equal(await page.locator("#backspaceBtn").isVisible(), true);
+  assert.equal(await page.getByRole("button", { name: "undo last card" }).count(), 1);
+  assert.equal(await page.getByRole("button", { name: /withdraw/i }).count(), 0);
 }
 
 async function assertSplitFocus(page: Page, hand: "A" | "B"): Promise<void> {
@@ -340,11 +350,31 @@ async function splitEights(page: Page): Promise<void> {
   assert.equal((await page.locator("#hand-1A .hand-total").innerText()).trim(), "Total: 8");
   assert.equal((await page.locator("#hand-1B .hand-total").innerText()).trim(), "Total: 8");
   assert.equal(
-    await page.locator("#hand-1A .hand-total").evaluate((element) => getComputedStyle(element).color),
+    await page.locator("#hand-1A .hand-total").evaluate((element) => {
+    const painted = getComputedStyle(element).color;
+    if (painted !== "rgb(238, 238, 238)") throw new Error("hand total painted " + painted);
+    if (!(element instanceof HTMLElement)) throw new Error("hand total node");
+    const probe = element.ownerDocument.createElement("span");
+    probe.style.color = element.style.color;
+    element.ownerDocument.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }),
     YELLOW,
   );
   assert.equal(
-    await page.locator("#hand-1B .hand-total").evaluate((element) => getComputedStyle(element).color),
+    await page.locator("#hand-1B .hand-total").evaluate((element) => {
+    const painted = getComputedStyle(element).color;
+    if (painted !== "rgb(238, 238, 238)") throw new Error("hand total painted " + painted);
+    if (!(element instanceof HTMLElement)) throw new Error("hand total node");
+    const probe = element.ownerDocument.createElement("span");
+    probe.style.color = element.style.color;
+    element.ownerDocument.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }),
     YELLOW,
   );
   await assertSplitFocus(page, "A");
@@ -354,7 +384,17 @@ async function pileTotal(page: Page, hand: "A" | "B"): Promise<{ text: string; c
   const label = page.locator(`#hand-1${hand} .hand-total`);
   return {
     text: (await label.innerText()).trim(),
-    colour: await label.evaluate((element) => getComputedStyle(element).color),
+    colour: await label.evaluate((element) => {
+    const painted = getComputedStyle(element).color;
+    if (painted !== "rgb(238, 238, 238)") throw new Error("hand total painted " + painted);
+    if (!(element instanceof HTMLElement)) throw new Error("hand total node");
+    const probe = element.ownerDocument.createElement("span");
+    probe.style.color = element.style.color;
+    element.ownerDocument.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }),
   };
 }
 
@@ -962,7 +1002,17 @@ test("rank_keys_top_row_and_numpad_every_rank", async () => {
       const totalLabel = page.locator('[data-seat="1"] .hand-total');
       assert.equal((await totalLabel.innerText()).trim(), `Total: ${total}`, label);
       assert.equal(
-        await totalLabel.evaluate((element) => getComputedStyle(element).color),
+        await totalLabel.evaluate((element) => {
+    const painted = getComputedStyle(element).color;
+    if (painted !== "rgb(238, 238, 238)") throw new Error("hand total painted " + painted);
+    if (!(element instanceof HTMLElement)) throw new Error("hand total node");
+    const probe = element.ownerDocument.createElement("span");
+    probe.style.color = element.style.color;
+    element.ownerDocument.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }),
         YELLOW,
         label,
       );

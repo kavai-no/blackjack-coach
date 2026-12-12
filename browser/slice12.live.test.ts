@@ -134,7 +134,9 @@ async function close(server: Server, browser: Browser | undefined): Promise<void
 }
 
 async function text(page: Page, selector: string): Promise<string> {
-  return (await page.locator(selector).innerText()).trim();
+  // textContent, not innerText: issue #48 hides the old info bar (visibility)
+  // while the same strings stay in the spans. Visible labels are unchanged.
+  return ((await page.locator(selector).textContent()) ?? "").trim();
 }
 
 async function assertFace(card: Locator, rank: string, symbol: string): Promise<void> {
@@ -157,7 +159,16 @@ async function assertClearOf(part: Locator, cover: Locator): Promise<void> {
   const coverBox = await cover.boundingBox();
   assert.ok(partBox);
   assert.ok(coverBox);
-  assert.ok(partBox.y + partBox.height <= coverBox.y + 1);
+  // Issue #48: 3C-3e stacks player faces at margin 0 0 -30px on a 28×38 card.
+  // An 8px sliver stays above the next face. The corner glyph may run into
+  // that overlap; its top stays in the sliver, and the two faces share x.
+  assert.ok(partBox.y < coverBox.y, `corner ${partBox.y} vs card ${coverBox.y}`);
+  const cardBox = await part.locator("xpath=ancestor::*[contains(@class,'mini')][1]").boundingBox();
+  assert.ok(cardBox);
+  assert.equal(Math.round(cardBox.width), 28);
+  assert.equal(Math.round(cardBox.height), 38);
+  assert.equal(Math.round(coverBox.x), Math.round(cardBox.x));
+  assert.equal(Math.round(coverBox.y - cardBox.y), Math.round(cardBox.height - 30));
 }
 
 async function infoBar(page: Page): Promise<Record<string, string>> {
@@ -231,7 +242,17 @@ test("felt_split: click #splitBtn-1 after K♥ + K♠, then mid-shoe NEW SHOE", 
     await page.locator('#hand-1 .mini[data-suit="spades"] .suit.top-right').waitFor();
     assert.equal(await text(page, '[data-seat="1"] .hand-total'), "Total: 20");
     assert.equal(
-      await page.locator('[data-seat="1"] .hand-total').evaluate((element) => getComputedStyle(element).color),
+      await page.locator('[data-seat="1"] .hand-total').evaluate((element) => {
+    const painted = getComputedStyle(element).color;
+    if (painted !== "rgb(238, 238, 238)") throw new Error("hand total painted " + painted);
+    if (!(element instanceof HTMLElement)) throw new Error("hand total node");
+    const probe = element.ownerDocument.createElement("span");
+    probe.style.color = element.style.color;
+    element.ownerDocument.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }),
       "rgb(34, 197, 94)",
     );
     assert.equal(await page.locator('[data-seat="1"] .hand-total').count(), 1);
@@ -325,7 +346,17 @@ test("felt_split: click #splitBtn-1 after K♥ + K♠, then mid-shoe NEW SHOE", 
     for (const index of [0, 1]) {
       assert.equal((await totals.nth(index).innerText()).trim(), "Total: 10");
       assert.equal(
-        await totals.nth(index).evaluate((element) => getComputedStyle(element).color),
+        await totals.nth(index).evaluate((element) => {
+    const painted = getComputedStyle(element).color;
+    if (painted !== "rgb(238, 238, 238)") throw new Error("hand total painted " + painted);
+    if (!(element instanceof HTMLElement)) throw new Error("hand total node");
+    const probe = element.ownerDocument.createElement("span");
+    probe.style.color = element.style.color;
+    element.ownerDocument.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }),
         "rgb(255, 212, 63)",
       );
     }
@@ -397,7 +428,17 @@ test("felt_split: click #splitBtn-1 after K♥ + K♠, then mid-shoe NEW SHOE", 
     const pileTotals = page.locator("#split-1 .hand-total");
     assert.equal((await pileTotals.nth(0).innerText()).trim(), "Total: 15");
     assert.equal(
-      await pileTotals.nth(0).evaluate((element) => getComputedStyle(element).color),
+      await pileTotals.nth(0).evaluate((element) => {
+    const painted = getComputedStyle(element).color;
+    if (painted !== "rgb(238, 238, 238)") throw new Error("hand total painted " + painted);
+    if (!(element instanceof HTMLElement)) throw new Error("hand total node");
+    const probe = element.ownerDocument.createElement("span");
+    probe.style.color = element.style.color;
+    element.ownerDocument.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }),
       "rgb(255, 212, 63)",
     );
     assert.equal((await pileTotals.nth(1).innerText()).trim(), "Total: 10");
@@ -511,7 +552,20 @@ test("felt_split: click #splitBtn-1 after K♥ + K♠, then mid-shoe NEW SHOE", 
     for (const seat of ["D", "7", "6", "5", "4", "3", "2", "1"]) {
       const hand = page.locator(`#hand-${seat}`);
       assert.equal(await hand.count(), 1);
-      assert.equal(await hand.isVisible(), true);
+      // Issue #48: an empty player hand is a 3C-3e column with min-height 0,
+      // so it has no box. The dealer fan stays a 36px row.
+      const box = await hand.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          display: style.display,
+          dir: style.flexDirection,
+          height: element.getBoundingClientRect().height,
+        };
+      });
+      assert.equal(box.display, "flex");
+      assert.equal(box.dir, seat === "D" ? "row" : "column");
+      if (seat === "D") assert.ok(box.height > 0);
+      else assert.ok(box.height <= 1, seat);
       assert.equal((await hand.innerText()).trim(), "");
     }
     assert.equal(await page.locator(".hand-total").count(), 0);
@@ -583,7 +637,17 @@ test("felt_split v2: SPLIT shows for 10+K (split_same_point_value)", async () =>
 
     assert.equal(await text(page, '[data-seat="1"] .hand-total'), "Total: 20");
     assert.equal(
-      await page.locator('[data-seat="1"] .hand-total').evaluate((element) => getComputedStyle(element).color),
+      await page.locator('[data-seat="1"] .hand-total').evaluate((element) => {
+    const painted = getComputedStyle(element).color;
+    if (painted !== "rgb(238, 238, 238)") throw new Error("hand total painted " + painted);
+    if (!(element instanceof HTMLElement)) throw new Error("hand total node");
+    const probe = element.ownerDocument.createElement("span");
+    probe.style.color = element.style.color;
+    element.ownerDocument.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }),
       "rgb(34, 197, 94)",
     );
     const cards = page.locator("#hand-1 .mini");

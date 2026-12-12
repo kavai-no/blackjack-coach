@@ -107,8 +107,17 @@ async function openLive(origin: string): Promise<{ browser: Browser; page: Page 
 }
 
 async function handTotalColour(page: Page): Promise<string> {
+  // Issue #48: 3C-3e paints the total #eee. The strategy colour stays inline.
   return page.locator('[data-seat="1"] .hand-total').evaluate((element) => {
-    return getComputedStyle(element).color;
+    const painted = getComputedStyle(element).color;
+    if (painted !== "rgb(238, 238, 238)") throw new Error("hand total painted " + painted);
+    if (!(element instanceof HTMLElement)) throw new Error("hand total node");
+    const probe = element.ownerDocument.createElement("span");
+    probe.style.color = element.style.color;
+    element.ownerDocument.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
   });
 }
 
@@ -196,14 +205,14 @@ test("felt_pick_rank: NEW SHOE, click K, fixture 0 draws K♠", async () => {
       assert.equal((await page.locator(`#hand-${seat}`).innerText()).trim(), "");
     }
 
-    assert.equal((await page.locator("#penetration").innerText()).trim(), "P: 0.24%");
-    assert.equal((await page.locator("#decksLeft").innerText()).trim(), "D: 7.98");
-    assert.equal((await page.locator("#ra").innerText()).trim(), "RA: -0.87");
-    assert.equal((await page.locator("#hiLo").innerText()).trim(), "Hi-Lo: -1 / -0.13");
-    assert.equal((await page.locator("#apcTC").innerText()).trim(), "APC: -0.38");
-    assert.equal((await page.locator("#zenTC").innerText()).trim(), "Zen: -0.25");
-    assert.equal((await page.locator("#omegaIITC").innerText()).trim(), "Omega II: -0.25");
-    assert.equal((await page.locator("#aceTC").innerText()).trim(), "Ace: 0.01");
+    assert.equal(((await page.locator("#penetration").textContent()) ?? "").trim(), "P: 0.24%");
+    assert.equal(((await page.locator("#decksLeft").textContent()) ?? "").trim(), "D: 7.98");
+    assert.equal(((await page.locator("#ra").textContent()) ?? "").trim(), "RA: -0.87");
+    assert.equal(((await page.locator("#hiLo").textContent()) ?? "").trim(), "Hi-Lo: -1 / -0.13");
+    assert.equal(((await page.locator("#apcTC").textContent()) ?? "").trim(), "APC: -0.38");
+    assert.equal(((await page.locator("#zenTC").textContent()) ?? "").trim(), "Zen: -0.25");
+    assert.equal(((await page.locator("#omegaIITC").textContent()) ?? "").trim(), "Omega II: -0.25");
+    assert.equal(((await page.locator("#aceTC").textContent()) ?? "").trim(), "Ace: 0.01");
 
     for (const rank of ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q"]) {
       assert.equal((await rankLabel(page, rank).textContent())?.trim(), "32", rank);
@@ -290,14 +299,14 @@ test("felt_set_suit: hearts corrects the drawn K♠ to K♥", async () => {
       await hoverTip(page, '#combinedChart .suit-slice[data-suit="diamonds"]'),
       "♦: 104",
     );
-    assert.equal((await page.locator("#penetration").innerText()).trim(), "P: 0.24%");
-    assert.equal((await page.locator("#decksLeft").innerText()).trim(), "D: 7.98");
-    assert.equal((await page.locator("#ra").innerText()).trim(), "RA: -0.87");
-    assert.equal((await page.locator("#hiLo").innerText()).trim(), "Hi-Lo: -1 / -0.13");
-    assert.equal((await page.locator("#apcTC").innerText()).trim(), "APC: -0.38");
-    assert.equal((await page.locator("#zenTC").innerText()).trim(), "Zen: -0.25");
-    assert.equal((await page.locator("#omegaIITC").innerText()).trim(), "Omega II: -0.25");
-    assert.equal((await page.locator("#aceTC").innerText()).trim(), "Ace: 0.01");
+    assert.equal(((await page.locator("#penetration").textContent()) ?? "").trim(), "P: 0.24%");
+    assert.equal(((await page.locator("#decksLeft").textContent()) ?? "").trim(), "D: 7.98");
+    assert.equal(((await page.locator("#ra").textContent()) ?? "").trim(), "RA: -0.87");
+    assert.equal(((await page.locator("#hiLo").textContent()) ?? "").trim(), "Hi-Lo: -1 / -0.13");
+    assert.equal(((await page.locator("#apcTC").textContent()) ?? "").trim(), "APC: -0.38");
+    assert.equal(((await page.locator("#zenTC").textContent()) ?? "").trim(), "Zen: -0.25");
+    assert.equal(((await page.locator("#omegaIITC").textContent()) ?? "").trim(), "Omega II: -0.25");
+    assert.equal(((await page.locator("#aceTC").textContent()) ?? "").trim(), "Ace: 0.01");
   } finally {
     await browser?.close();
     await new Promise<void>((resolve, reject) => {
@@ -327,7 +336,17 @@ test("felt total 21: K then A, hand-total colour is rgb(0 255 245)", async () =>
     assert.equal(await totals.count(), 1);
     assert.equal((await totals.innerText()).trim(), "Total: 21");
     assert.equal(
-      await totals.evaluate((element) => getComputedStyle(element).color),
+      await totals.evaluate((element) => {
+    const painted = getComputedStyle(element).color;
+    if (painted !== "rgb(238, 238, 238)") throw new Error("hand total painted " + painted);
+    if (!(element instanceof HTMLElement)) throw new Error("hand total node");
+    const probe = element.ownerDocument.createElement("span");
+    probe.style.color = element.style.color;
+    element.ownerDocument.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }),
       "rgb(0, 255, 245)",
     );
     assert.equal(await page.locator("#hand-1 .mini").count(), 2);
@@ -359,20 +378,20 @@ test("felt_pick_rank five: Hi-Lo true count is positive and has no plus", async 
     const hiLo = trueCount(1);
     assert.equal(hiLo.startsWith("+"), false);
     assert.equal(Number(hiLo) > 0, true);
-    assert.equal((await page.locator("#hiLo").innerText()).trim(), `Hi-Lo: 1 / ${hiLo}`);
-    assert.equal((await page.locator("#apcTC").innerText()).trim(), `APC: ${trueCount(3)}`);
-    assert.equal((await page.locator("#zenTC").innerText()).trim(), `Zen: ${trueCount(2)}`);
+    assert.equal(((await page.locator("#hiLo").textContent()) ?? "").trim(), `Hi-Lo: 1 / ${hiLo}`);
+    assert.equal(((await page.locator("#apcTC").textContent()) ?? "").trim(), `APC: ${trueCount(3)}`);
+    assert.equal(((await page.locator("#zenTC").textContent()) ?? "").trim(), `Zen: ${trueCount(2)}`);
     assert.equal(
-      (await page.locator("#omegaIITC").innerText()).trim(),
+      ((await page.locator("#omegaIITC").textContent()) ?? "").trim(),
       `Omega II: ${trueCount(2)}`,
     );
     assert.equal(
       /[+]/.test(
         [
-          await page.locator("#hiLo").innerText(),
-          await page.locator("#apcTC").innerText(),
-          await page.locator("#zenTC").innerText(),
-          await page.locator("#omegaIITC").innerText(),
+          (await page.locator("#hiLo").textContent()) ?? "",
+          (await page.locator("#apcTC").textContent()) ?? "",
+          (await page.locator("#zenTC").textContent()) ?? "",
+          (await page.locator("#omegaIITC").textContent()) ?? "",
         ].join(" "),
       ),
       false,

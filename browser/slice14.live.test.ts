@@ -146,7 +146,9 @@ async function close(server: Server, browser: Browser | undefined): Promise<void
 }
 
 async function text(page: Page, selector: string): Promise<string> {
-  return (await page.locator(selector).innerText()).trim();
+  // textContent, not innerText: issue #48 hides the old info bar (visibility)
+  // while the same strings stay in the spans. Visible labels are unchanged.
+  return ((await page.locator(selector).textContent()) ?? "").trim();
 }
 
 async function assertFace(card: Locator, rank: string, symbol: string): Promise<void> {
@@ -202,13 +204,24 @@ async function assertFocusOnSeat1(page: Page): Promise<void> {
   assert.equal(await page.locator(".seat-round.active").count(), 1);
 }
 
-/** Original styles.css:38: every `.hand` is a flex column on every screen. */
-async function assertHandLayout(hand: Locator): Promise<void> {
+/** Issue #48: 3C-3e only. Player hands stay a column. The dealer fan is a row. */
+async function assertHandLayout(hand: Locator, seat: string): Promise<void> {
   const layout = await hand.evaluate((element) => {
     const style = getComputedStyle(element);
     return [style.display, style.flexDirection];
   });
-  assert.deepEqual(layout, ["flex", "column"]);
+  assert.deepEqual(layout, ["flex", seat === "D" ? "row" : "column"]);
+}
+
+/** Issue #48: an empty player hand has min-height 0, so it has no box.
+    The dealer fan keeps height 36px. */
+async function assertEmptyHandMounted(hand: Locator, seat: string): Promise<void> {
+  assert.equal(await hand.count(), 1);
+  assert.equal((await hand.innerText()).trim(), "");
+  await assertHandLayout(hand, seat);
+  const height = await hand.evaluate((element) => element.getBoundingClientRect().height);
+  if (seat === "D") assert.ok(height > 0, "dealer fan");
+  else assert.ok(height <= 1, seat);
 }
 
 async function rankCounts(page: Page): Promise<Record<string, string>> {
@@ -302,7 +315,17 @@ test("felt_next_hand: NEXT HAND clears split A/B and keeps the shoe", async () =
       const label = page.locator("#split-1 .split-label").nth(index);
       assert.equal((await total.innerText()).trim(), "Total: 10");
       assert.equal(
-        await total.evaluate((element) => getComputedStyle(element).color),
+        await total.evaluate((element) => {
+    const painted = getComputedStyle(element).color;
+    if (painted !== "rgb(238, 238, 238)") throw new Error("hand total painted " + painted);
+    if (!(element instanceof HTMLElement)) throw new Error("hand total node");
+    const probe = element.ownerDocument.createElement("span");
+    probe.style.color = element.style.color;
+    element.ownerDocument.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }),
         "rgb(255, 212, 63)",
       );
       const totalBox = await total.boundingBox();
@@ -363,7 +386,7 @@ test("felt_next_hand: NEXT HAND clears split A/B and keeps the shoe", async () =
 
     await next.click();
     await page.locator("#hand-1A").waitFor({ state: "detached" });
-    await page.locator("#hand-1").waitFor({ state: "visible" });
+    await page.locator("#hand-1").waitFor({ state: "attached" });
 
     assert.deepEqual(opened.confirms, ["Start fresh 8-deck shoe?"]);
     const cleared = await readHistory(page);
@@ -394,11 +417,7 @@ test("felt_next_hand: NEXT HAND clears split A/B and keeps the shoe", async () =
     assert.equal(await page.locator("#splitBtn-1").count(), 0);
     assert.equal(await page.getByRole("button", { name: "SPLIT" }).count(), 0);
     for (const seat of SEATS) {
-      const hand = page.locator(`#hand-${seat}`);
-      assert.equal(await hand.count(), 1);
-      assert.equal(await hand.isVisible(), true);
-      assert.equal((await hand.innerText()).trim(), "");
-      await assertHandLayout(hand);
+      await assertEmptyHandMounted(page.locator(`#hand-${seat}`), seat);
     }
     await assertFocusOnSeat1(page);
     assert.equal(await page.locator(".seat-round.active").count(), 1);
@@ -442,18 +461,14 @@ test("felt_next_hand: NEXT HAND clears split A/B and keeps the shoe", async () =
     assert.equal(await page.locator(".split-container").count(), 0);
     assert.equal(await page.getByRole("button", { name: "SPLIT" }).count(), 0);
     for (const seat of SEATS) {
-      const hand = page.locator(`#hand-${seat}`);
-      assert.equal(await hand.isVisible(), true);
-      assert.equal((await hand.innerText()).trim(), "");
-      await assertHandLayout(hand);
+      await assertEmptyHandMounted(page.locator(`#hand-${seat}`), seat);
     }
     await assertFocusOnSeat1(page);
     assert.deepEqual(await infoBar(page), capturedInfo);
     assert.deepEqual(await rankCounts(page), capturedRanks);
     assert.deepEqual(await suitTips(page), capturedSuits);
 
-    // Repaint after NEXT HAND: the next cards re-render the felt. The original
-    // layout (styles.css:38 flex column, cards centred and stacked) holds.
+    // Issue #48: 3C-3e player faces are 28×38 and overlap by 30px, still a column.
     await clickSeat(page, "1");
     await page.locator('#cardsGrid button[data-rank="5"]').click();
     await page.locator("#hand-1 .mini").first().waitFor();
@@ -473,19 +488,21 @@ test("felt_next_hand: NEXT HAND clears split A/B and keeps the shoe", async () =
     );
     assert.equal(await page.locator("#hand-1 .mini").count(), 2);
     for (const seat of SEATS) {
-      await assertHandLayout(page.locator(`#hand-${seat}`));
+      await assertHandLayout(page.locator(`#hand-${seat}`), seat);
     }
     const handBox = await page.locator("#hand-1").boundingBox();
     const firstBox = await page.locator("#hand-1 .mini").nth(0).boundingBox();
     const secondBox = await page.locator("#hand-1 .mini").nth(1).boundingBox();
     assert.ok(handBox && firstBox && secondBox);
-    // Centred in the seat column, like `margin: 0 auto` in a flex column.
+    // Centred in the 3C-3e seat column.
     assert.ok(
       Math.abs(firstBox.x + firstBox.width / 2 - (handBox.x + handBox.width / 2)) <= 1,
     );
-    // Stacked top to bottom with the -25px overlap, not laid out side by side.
+    // Stacked, not side by side. Issue #48 overlap is margin 0 0 -30px on a 28×38 face.
     assert.equal(secondBox.x, firstBox.x);
-    assert.equal(Math.round(secondBox.y - firstBox.y), Math.round(firstBox.height - 25));
+    assert.equal(Math.round(secondBox.y - firstBox.y), Math.round(firstBox.height - 30));
+    assert.equal(Math.round(firstBox.width), 28);
+    assert.equal(Math.round(firstBox.height), 38);
   } finally {
     await close(server, browser);
   }

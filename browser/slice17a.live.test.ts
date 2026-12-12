@@ -153,18 +153,18 @@ function rankKey(rank: string, path: Path): string {
 }
 
 async function adviceText(page: Page): Promise<string> {
-  // Chromium innerText omits the CSS middot. Read chip text and the
-  // specified `.adv-chip + .adv-chip::before` content so the join is the box.
+  // Issue #48: 3C-3e sets the desktop middot to none. Chip words stay in order.
+  // The "·" here is the assertion's chip boundary, not a painted glyph.
   return page.locator("#advice").evaluate((element) => {
     const chips = [...element.querySelectorAll(".adv-chip")];
     if (chips.length === 0) return (element.textContent ?? "").replace(/\s+/g, " ").trim();
     return chips
       .map((chip, index) => {
         const raw = getComputedStyle(chip, "::before").content;
-        const dot = index > 0 && raw !== "none" ? raw.replace(/^['"]|['"]$/g, "") : "";
-        return dot + (chip.textContent ?? "").trim();
+        if (index > 0 && raw !== "none") throw new Error(`middot still painted: ${raw}`);
+        return (chip.textContent ?? "").trim();
       })
-      .join("");
+      .join("·");
   });
 }
 
@@ -579,7 +579,7 @@ test("idle box is present and blank before any event", async () => {
   assert.equal(info, (advice ?? -2) + 1);
   const box = await boxStyle(page);
   assert.equal(box.background, WHITE);
-  assert.equal(box.borderWidth, "5px");
+  assert.equal(box.borderWidth, "4px");
   assert.equal(box.borderColor, GOLD);
   assert.equal(await page.locator("#advice").isVisible(), true);
 });
@@ -694,7 +694,7 @@ test("word colours, gold border, empty box height, and no waiting text", async (
     const style = await boxStyle(page);
     assert.equal(style.color, "rgb(0, 0, 0)", item.word);
     assert.equal(style.background, WHITE);
-    assert.equal(style.borderWidth, "5px");
+    assert.equal(style.borderWidth, "4px");
     assert.equal(style.borderColor, GOLD);
     // 17b: the word colour sits on the chip, not on the box.
     assert.equal(style.chipClass, `adv-chip adv-${item.word.toLowerCase()}`);
@@ -723,7 +723,7 @@ test("mobile viewport shows the same word and box", async () => {
     const style = await boxStyle(page);
     assert.equal(style.chipColor, WORD_COLOUR.DOUBLE);
     assert.equal(style.background, WHITE);
-    // Issue #45 §4.2: at most 480px the advice border is 4px, not the desktop 5px.
+    // Issue #48: 3C-3e border is 4px at every width (issue #45 §4.2, ungated).
     assert.equal(style.borderWidth, "4px");
     assert.equal(style.borderColor, GOLD);
   } finally {

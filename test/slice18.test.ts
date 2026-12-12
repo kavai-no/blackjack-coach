@@ -209,9 +209,15 @@ test("advice grid: blanks, one word, one split seat, four chips, and +N", () => 
   assert.equal(overflow.overflow, 1);
 });
 
-test("built styles.css keeps the 480px query and the 800px height class", () => {
+test("built styles.css keeps 3C-3e ungated and the 800px height class", () => {
   execFileSync(process.execPath, ["scripts/build-pages.mjs"], { cwd: root, stdio: "inherit" });
   const css = readFileSync(fileURLToPath(new URL("../dist/styles.css", import.meta.url)), "utf8");
-  assert.match(css, /@media\s*\(\s*max-width:\s*480px\s*\)/);
-  assert.match(css, /@media\s*\(\s*max-width:\s*480px\s*\)\s*and\s*\(\s*min-height:\s*800px\s*\)/);
+  // Issue #48: the 3C-3e rules are not inside a max-width: 480px gate.
+  assert.doesNotMatch(css, /@media\s*\([^)]*max-width\s*:\s*480px/);
+  assert.doesNotMatch(css, /\.mobile-only\s*\{\s*display:\s*none/);
+  assert.doesNotMatch(css, /\.count-tiles\s*\{\s*display:\s*none/);
+  assert.doesNotMatch(css, /\.felt-arc\s*\{\s*display:\s*none/);
+  assert.match(css, /@media\s*\(\s*min-height:\s*800px\s*\)/);
+  assert.match(css, /#app\s*\{[^}]*max-width:\s*480px/);
+  assert.match(css, /\.count-tiles\s*\{\s*display:\s*block/);
 });
